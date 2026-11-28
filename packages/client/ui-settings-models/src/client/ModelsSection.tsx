@@ -121,27 +121,16 @@ export async function removeProviderProfile(
   controller: ModelsSettingsStore,
   target: { settingsNs: string; settingsPath: readonly string[]; credentialRef?: string },
 ): Promise<string | undefined> {
-  console.log('[removeProviderProfile] called', { target })
+  if (target.credentialRef !== undefined) {
+    const credential = await operations.removeCredential(target.credentialRef)
+    if (credential !== undefined) return credential
+  }
   const written = await operations.writeSettings(
     target.settingsNs,
     [{ op: 'unset', path: [...target.settingsPath] }],
     undefined,
   )
-  console.log('[removeProviderProfile] writeSettings result', { written })
-  if (written.kind !== 'written') {
-    await controller.load()
-    return written.message
-  }
-
-  if (target.credentialRef !== undefined) {
-    const credential = await operations.removeCredential(target.credentialRef)
-    console.log('[removeProviderProfile] removeCredential result', { credential })
-    if (credential !== undefined) {
-      await controller.load()
-      return credential
-    }
-  }
-
+  if (written.kind !== 'written') return written.message
   await controller.load()
   return undefined
 }
@@ -269,28 +258,17 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   }
 
   const confirmDelete = (): void => {
-    console.log('[ModelsSection.confirmDelete] called', { deleteTarget, deleting })
     /* v8 ignore next -- the action only renders with a target and is disabled while a deletion is pending */
-    if (deleteTarget === undefined || deleting) {
-      console.log('[ModelsSection.confirmDelete] early return', { deleteTarget, deleting })
-      return
-    }
+    if (deleteTarget === undefined || deleting) return
     setDeleting(true)
     setDeleteFailure(undefined)
     void removeProviderProfile(operations, controller, deleteTarget)
-      .then(async (failure) => {
-        console.log('[ModelsSection.confirmDelete] removeProviderProfile result', { failure })
+      .then((failure) => {
         if (failure !== undefined) {
           setDeleteFailure(failure)
-        } else {
-          setDeleteTarget(undefined)
+          return
         }
-        await controller.load()
-      })
-      .catch((error: unknown) => {
-        console.log('[ModelsSection.confirmDelete] error', { error: error instanceof Error ? error.message : String(error) })
-        setDeleteFailure(error instanceof Error ? error.message : String(error))
-        void controller.load()
+        setDeleteTarget(undefined)
       })
       .finally(() => { setDeleting(false) })
   }
@@ -448,7 +426,6 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                         aria-label={providerCopy(t('removeProvider'), target)}
                         disabled={!state.writable}
                         onClick={() => {
-                          console.log('[ModelsSection] Remove button clicked', { target, writable: state.writable })
                           setSavedTarget(undefined)
                           setDeleteFailure(undefined)
                           setDeleteTarget(target)

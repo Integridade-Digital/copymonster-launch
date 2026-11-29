@@ -92,6 +92,25 @@ it('accepts the pinned route and failover policy writes the Admin card performs'
   })
 })
 
+it('accepts the image routing writes the Admin card performs', async () => {
+  const ctx = await fixture()
+  await ctx.settings.mutate('model-mask', [
+    { op: 'set', path: ['imageProvider'], value: 'openrouter' },
+    { op: 'set', path: ['imageModel'], value: 'black-forest-labs/flux-1-schnell' },
+    { op: 'set', path: ['imageCredentialRef'], value: 'catalog:openrouter' },
+  ])
+  expect(ctx.settings.describe().find(row => row.ns === 'model-mask')!.value).toMatchObject({
+    imageProvider: 'openrouter',
+    imageModel: 'black-forest-labs/flux-1-schnell',
+    imageCredentialRef: 'catalog:openrouter',
+  })
+  expect(ctx.modelMask.getPolicy()).toMatchObject({
+    imageProvider: 'openrouter',
+    imageModel: 'black-forest-labs/flux-1-schnell',
+    imageCredentialRef: 'catalog:openrouter',
+  })
+})
+
 it('clears the pins so the mask follows the live catalog again', async () => {
   const ctx = await fixture()
   await ctx.settings.mutate('model-mask', [

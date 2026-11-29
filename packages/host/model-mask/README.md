@@ -12,7 +12,7 @@ Platform administrators (`isAdmin === true`) keep the full, real provider catalo
 
 ## Route selection
 
-An administrator may pin the primary route and the contingency route from the Admin provider manager (`PlatformRoutingCard` in `Settings > Models`), which writes four volatile fields: `primaryProvider`/`primaryModel` and `fallbackProvider`/`fallbackModel`. At each request the adapter rebuilds the route chain from those pins and the live `ctx.llm` registry:
+An administrator may pin the primary route and the contingency route from the Admin provider manager (`PlatformRoutingCard` in `Settings > Models`), which writes the volatile fields `primaryProvider`/`primaryModel`, `fallbackProvider`/`fallbackModel`, `fallbackPolicy.enabled`, and the image route `imageProvider`/`imageModel`/`imageCredentialRef`. At each request the adapter rebuilds the route chain from those pins and the live `ctx.llm` registry:
 
 1. Every provider from `ctx.llm.listProviders()` is asked for its models through `ctx.llm.listModels()`. A provider whose lookup fails is skipped.
 2. The pinned primary pair leads the chain when the catalog advertises it. Without a usable pin, the deployment default from `ctx.agentDefaultModel.currentSelection()` is primary when it matches an available model; otherwise the first available model in registry order is primary.

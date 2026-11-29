@@ -1,9 +1,9 @@
 # PLANO TÉCNICO: GERAÇÃO DE CARROSSEIS E IMAGENS PROFISSIONAIS COM IA (FASE 1)
-## Arquitetura Multi-Tenant Isolada, Seleção de Provedores de Baixo Custo, Consumo de Tokens e Integração com Zernio MCP
+## Arquitetura Multi-Tenant Isolada, Suporte a Fal.ai & OpenRouter, Roteamento Centralizado no Admin e Integração Social Agnóstica
 
 > **Documento:** `docs/plan/PLANO-TECNICO-FASE-1-CARROSSEIS-IMAGENS-IA-MCP.md`  
-> **Status:** Proposta Arquitetural e Plano de Implementação Passo a Passo (Aguardando Aprovação)  
-> **Data:** Novembro de 2026  
+> **Status:** Proposta Arquitetural Atualizada e Plano Passo a Passo (Aguardando Aprovação)  
+> **Data:** Novembro de 2026 (Revisão 2)  
 > **Ambiente:** SaaS Multi-Tenant CopyMonster (Fork DeepSeek Harness - DSH)  
 > **Projetos Envolvidos:** `copymonster-launch` (Frontend/Host/MCP) e `copymonster-dsh-server-login` (Gateway/Orquestrador)  
 > **Regra Estrita de Governança:** Nenhuma alteração em código de produção, pacotes protegidos (`packages/core/`, `packages/fs/tool-fs`), banco Supabase ou instâncias em execução deve ser aplicada sem a prévia autorização deste plano.
@@ -12,244 +12,203 @@
 
 ## 1. Sumário Executivo e Diagnóstico de Necessidades
 
-O **CopyMonster** atua como uma plataforma de ponta para geração de conteúdo, copywriting de alta conversão e automação de marketing. Com a integração do **Zernio MCP**, os tenants já contam com a capacidade de publicar posts diretamente nas redes sociais (Instagram, LinkedIn, Facebook, etc.). No entanto, a publicação atual é restrita a conteúdo puramente textual ou imagens genéricas já existentes.
+O **CopyMonster** atua como uma plataforma de ponta para geração de conteúdo, copywriting de alta conversão e automação de marketing. Para transformar o CopyMonster em uma solução completa de criação visual automatizada, os usuários precisam criar **carrosséis visuais de alto padrão (estilo editorial / estúdio / Canva Pro)** diretamente pelo chat do agente, com:
 
-Para transformar o CopyMonster em uma solução completa de criação e publicação automatizada, os usuários precisam criar **carrosséis visuais de alto padrão (estilo editorial / estúdio / Canva Pro)** diretamente pelo chat do agente, com:
-1. **Geração e Composição Visual Profissional**: Slides atraentes com identidade visual consistente, tipografia legível e fundos/elementos visuais conceituais de alta qualidade.
+1. **Geração e Composição Visual Profissional**: Slides atraentes com identidade visual consistente, tipografia nítida e fundos/elementos visuais conceituais de alta qualidade.
 2. **Isolamento Estrito por Tenant**: Nenhum tenant pode acessar mídias, sessões, parâmetros ou histórico de geração de outro tenant.
 3. **Monetização e Cobrança via Saldo de Tokens**: O custo de infraestrutura de geração de imagens deve ser deduzido diretamente da cota de tokens da assinatura do usuário (plano contratado ou trial).
-4. **Publicação Contínua com Zernio MCP**: As mídias geradas devem ser entregues como URLs públicas seguras prontas para consumo imediato pelas ferramentas do Zernio MCP.
-5. **Preservação do Fork e Estabilidade do DSH**: Nenhuma ferramenta pode poluir os pacotes nativos do DSH (`packages/core/` ou `packages/fs/tool-fs`), evitando falhas de schema como a ocorrida anteriormente no incidente `unsupported JSON schema: schema.properties.data.items.required`.
+4. **Arquitetura Social 100% Flexível e Agnóstica**: O motor de carrossel gera mídias e metadados padronizados. O agente aciona naturalmente qualquer conector social ativo no tenant (Zernio MCP, Buffer, Ayrshare, Zapier ou download direto), **sem nenhum acoplamento rígido**.
+5. **Gerenciamento Centralizado no Admin ("Provider Routing")**: O Admin define a rota de geração de imagem (provedor, modelo, credencial) em uma nova seção de **"Provider routing"** em `Settings > Models`. Zero necessidade de alternar chaves manualmente ou mexer em perfis individuais de tenants.
+6. **Preservação do Fork e Estabilidade do DSH**: Nenhuma ferramenta pode poluir os pacotes nativos do DSH (`packages/core/` ou `packages/fs/tool-fs`), evitando falhas de schema como a ocorrida anteriormente no incidente `unsupported JSON schema: schema.properties.data.items.required`.
 
 ---
 
-## 2. Benchmark e Análise de APIs e Modelos de Geração de Imagem
+## 2. Benchmark e Análise de APIs: Fal.ai vs. OpenRouter vs. Outros
 
-A escolha da API e do modelo de IA define a viabilidade econômica do SaaS. Uma escolha incorreta pode elevar o custo unitário por carrossel a valores proibitivos, destruindo a margem de lucro da assinatura.
+O CopyMonster já utiliza o **OpenRouter** para roteamento de LLMs. A inclusão da geração de imagem traz duas rotas estratégicas principais:
 
 ### 2.1. Matriz Comparativa de Provedores e Modelos (Novembro 2026)
 
-| Modelo | Provedor / Gateway | Custo por Imagem (1024x1024) | Custo Carrossel (7 slides) | Latência Média | Qualidade Fotográfica / Texturas | Tipografia Embutida | Veredito para o CopyMonster |
-|---|---|---|---|---|---|---|---|
-| **Flux.1 [schnell]** | **Fal.ai / Together AI** | **$0,0030 - $0,0035** | **~$0,021 (~R$ 0,12)** | **1,2s - 2,0s** | **Excelente (Estúdio/Editorial)** | Média | **Recomendado (Principal / Baixo Custo)** |
-| **Flux.1 [dev]** | Fal.ai / Together AI | $0,0250 - $0,0300 | ~$0,175 (~R$ 1,00) | 4,5s - 7,0s | Excepcional (Ultra-realista) | Boa | **Recomendado (Modo Pro / Alta Fidelidade)** |
-| **Recraft V3 (red_panda)** | Recraft API / Fal.ai | $0,0400 | ~$0,280 (~R$ 1,60) | 3,0s - 5,0s | Excepcional em Vetor/Design | **Excelente (Perfeita)** | Excelente para ícones e badges vetoriais |
-| **Ideogram 2.0 Turbo** | Ideogram API | $0,0400 - $0,0500 | ~$0,315 (~R$ 1,80) | 3,5s - 6,0s | Alta (Estilo Cartaz/Pôster) | Excepcional | Excelente, mas custo 10x superior ao Schnell |
-| **OpenAI DALL-E 3** | OpenAI API | $0,0400 (Std) - $0,0800 (HD)| ~$0,280 - $0,560 | 8,0s - 14,0s | Boa (Porém estilizada/plástica) | Fraca (Alucina em PT-BR) | **Inviável para escala (Lento e Caro)** |
-| **SDXL Lightning** | Together AI / Fal.ai | $0,0015 - $0,0020 | ~$0,012 (~R$ 0,07) | 0,8s - 1,5s | Média/Boa | Nula | Bom para rascunhos, inferior ao Flux |
-| **Midjourney (Unofficial)** | Proxies não oficiais | $0,0500 - $0,1000 | ~$0,500+ | 20s - 40s | Excepcional | Nula | Inviável (Sem API oficial comercial confiável) |
+| Modelo | Provedor / Gateway | Custo por Imagem (1024x1024) | Custo Carrossel (7 slides) | Latência Média | Qualidade Fotográfica / Texturas | Vantagem Estratégica para o CopyMonster |
+|---|---|---|---|---|---|---|
+| **Flux.1 [schnell]** | **Fal.ai** | **$0,0030 - $0,0035** | **~$0,021 (~R$ 0,12)** | **1,2s - 2,0s** | **Excelente (Estúdio/Editorial)** | **Menor custo absoluto do mercado, inferência em 4 passos e altíssima margem.** |
+| **Flux 3 Image Klein** | **OpenRouter** | **$0,0080** | **~$0,056 (~R$ 0,31)** | **2,0s - 3,5s** | **Muito Boa (BFL oficial)** | **Unificação total de faturas e saldo na conta OpenRouter já existente.** |
+| **Flux 3 Image (Full)**| **OpenRouter** | $0,0410 | ~$0,287 (~R$ 1,60) | 5,0s - 8,0s | Excepcional (Frontier) | Alta fidelidade, porém 5x mais caro que o Klein. |
+| **Flux.1 [dev]** | Fal.ai / Together | $0,0250 - $0,0300 | ~$0,175 (~R$ 1,00) | 4,5s - 7,0s | Excepcional (Ultra-detalhe) | Excelente para o "Modo Pro" / capas de alta densidade. |
+| **Recraft V3 (red_panda)**| Recraft / Fal.ai | $0,0400 | ~$0,280 (~R$ 1,60) | 3,0s - 5,0s | Excepcional em Vetor | Perfeito para logotipos, ícones 3D e assets vetoriais. |
+| **OpenAI DALL-E 3** | OpenAI API | $0,0400 - $0,0800 | ~$0,280 - $0,560 | 8,0s - 14,0s | Estilizada / Plástica | Inviável para escala (lento, caro e alucina texto em PT). |
 
-### 2.2. Por que o Flux.1 [schnell] via Fal.ai é o Campeão Econômico?
-1. **Margem Bruta Elevada**: Ao custo de **$0,0035 por imagem**, um carrossel completo de 7 slides custa cerca de **$0,024 USD (apenas 13 centavos de real)** para o CopyMonster.
-2. **Latência Ultrarrápida (Inferência em 4 passos)**: Retorno em menos de 2 segundos, essencial para uma experiência de chat interativa em que o usuário não quer esperar 1 minuto para ver o carrossel.
-3. **Licença Apache 2.0**: Totalmente aberta para uso comercial no SaaS.
-4. **Infraestrutura Serverless Fal.ai**:
-   - Sem custo fixo de GPU ociosa.
-   - Concorrência ilimitada automática (escala para centenas de tenants simultâneos sem gargalo).
-   - SDK TypeScript oficial robusto com suporte a upload direto e CDN de entrega rápida.
+### 2.2. A Rota OpenRouter para Imagens
+O OpenRouter disponibiliza uma API unificada para geração de imagens (`https://openrouter.ai/api/v1/images/generations`).
+- **Prós**: O Admin **não precisa cadastrar novo cartão ou gerenciar outra conta na Fal.ai** se desejar começar de imediato com a chave `OPENROUTER_API_KEY` que o CopyMonster já possui.
+- **Contras**: Custo por imagem ligeiramente maior que o endpoint direto da Fal.ai ($0,0080 no OpenRouter vs $0,0035 na Fal.ai).
+- **Decisão Recomendada**: Suportar **ambos** de forma modular através do Provider Routing do Admin! O Admin pode iniciar com OpenRouter usando a chave que já possui e, para maximizar margens em escala, conectar a Fal.ai com 1 clique no painel.
 
 ---
 
-## 3. A Grande Decisão Arquitetural: A Abordagem Híbrida de Carrosséis
+## 3. Gestão Centralizada de APIs em "Settings" > "Models" > "Provider Routing"
 
-### 3.1. A Falácia da "Geração de Carrossel Puramente por Imagem"
-Muitos tentam fazer o modelo de difusão (DALL-E, Midjourney, Flux) renderizar o slide inteiro com texto embutido na imagem. **No ambiente profissional de marketing B2B/B2C, isso falha categoricamente por 4 motivos:**
-1. **Alucinação Ortográfica em Português**: Modelos de difusão frequentemente erram acentos, pontuação e palavras compostas em português.
-2. **Impossibilidade de Edição**: Se o usuário quiser trocar uma única palavra de um slide, precisaria regerar a imagem inteira do zero, alterando todo o fundo visual e consumindo créditos adicionais.
-3. **Quebra de Identidade Visual**: Modelos de difusão não respeitam fontes corporativas específicas (ex.: Montserrat, Syne, Inter), cores em formato Hexadecimal exato (`#E5A93C`) ou grid de diagramação.
-4. **Legibilidade e Contraste**: O texto gerado por difusão tende a perder nitidez em telas mobile (compressão do Instagram/LinkedIn).
+### 3.1. Como Evitar Qualquer Alternância Manual
+O Admin **não deve e não precisará** alternar chaves manualmente para que os tenants gerem carrosséis.
 
-### 3.2. A Solução Campeã: Arquitetura Híbrida (IA Generativa + Motor Headless de Diagramação)
+A arquitetura do CopyMonster já possui a infraestrutura de **Provider Routing** centralizado (`Settings > Models > Provider routing`), controlado pelo componente `PlatformRoutingCard.tsx` e persistido via `model-mask` na tabela `platform_model_routing` do Supabase.
 
-O padrão de mercado utilizado por ferramentas líderes (Canva, Typefully, Taplio, Figma) é a **Composição Híbrida**:
+### 3.2. Expansão do "Provider Routing" com Novo Campo: "Image & Design Model Routing"
+Adicionamos ao card de Provider Routing do Admin uma seção dedicada exclusivamente a modelos visuais:
 
 ```
-+-----------------------------------------------------------------------------------+
-|                           FLUXO DE CRIAÇÃO DO CARROSSEL                           |
-+-----------------------------------------------------------------------------------+
-|                                                                                   |
-|  1. AGENTE COPYMONSTER (LLM)                                                      |
-|     - Roteiro estratégico (Gancho, Problema, Agitação, Solução, Passos, CTA)      |
-|     - Escolha do template visual (Dark/Gold, Minimal, Editorial, Tech, etc.)      |
-|     - Geração de prompts especializados para os fundos/elementos de cada slide    |
-|                                                                                   |
-|                                         |                                         |
-|                                         v                                         |
-|  2. GERADOR VISUAL IA (Flux.1 Schnell via Fal.ai)                                 |
-|     - Gera texturas 3D conceituais, cenários abstratos, fotografias de estúdio    |
-|       sem texto poluído, no formato exato 1080x1350 (proporção 4:5 Instagram).    |
-|                                                                                   |
-|                                         |                                         |
-|                                         v                                         |
-|  3. MOTOR DE COMPOSIÇÃO HEADLESS (Node.js Satori / SVG / Sharp / Resvg)           |
-|     - Injeta a imagem de fundo com overlay de contraste controlado                |
-|     - Renderiza tipografia vetorial nítida em alta definição                      |
-|     - Aplica paleta de cores da marca do tenant                                   |
-|     - Insere numeração de slides ("01 / 07", "02 / 07")                           |
-|     - Insere foto de perfil/avatar e @ do tenant (@copymonster)                   |
-|     - Exporta PNG/WebP cristalinos de 1080x1350px                                 |
-|                                                                                   |
-|                                         |                                         |
-|                                         v                                         |
-|  4. STORAGE SEGREDO MULTI-TENANT (Supabase Storage / R2)                          |
-|     - Salva em: /tenants/<tenant_id>/carousels/<carousel_id>/slide_<n>.webp       |
-|     - Gera URLs públicas/assinadas seguras                                        |
-|                                                                                   |
-|                                         |                                         |
-|                                         v                                         |
-|  5. ENTREGA AO CHAT E INTEGRAÇÃO ZERNIO MCP                                       |
-|     - O agente apresenta o carrossel visual interativo no chat                    |
-|     - Com a aprovação do usuário, invoca mcp__zernio__post_publish                |
-|       com as URLs das imagens e a legenda gerada                                  |
-+-----------------------------------------------------------------------------------+
++----------------------------------------------------------------------------------+
+|                   SETTINGS > MODELS > PROVIDER ROUTING (ADMIN)                   |
++----------------------------------------------------------------------------------+
+|                                                                                  |
+| [X] Chat & Completion Routing (LLM)                                              |
+|     Primary Provider: [ OpenRouter        v ]  Model: [ deepseek/deepseek-chat v ] |
+|     Fallback Provider: [ DeepSeek Official v ]  Model: [ deepseek-chat          v ] |
+|     Failover Policy:   [ Ativado          v ]                                    |
+|                                                                                  |
+| -------------------------------------------------------------------------------- |
+|                                                                                  |
+| [X] Image & Design Model Routing (NOVO CAMPO)                                    |
+|     Image Provider:    [ Fal.ai (ou OpenRouter)  v ]                             |
+|     Image Model:       [ fal-ai/flux/schnell    v ]  (ou flux-3-image-klein)    |
+|     Credential Source: [ Use Platform Key (ou Herdar OpenRouter) v ]             |
+|                                                                                  |
+|     [ Salvar Roteamento da Plataforma ]                                          |
++----------------------------------------------------------------------------------+
 ```
 
----
-
-## 4. Isolamento Multi-Tenant e Modelo de Segurança
-
-Para garantir que o CopyMonster opere com padrão corporativo de segurança:
-
-1. **Identidade Verificada via Contexto de Sessão**:
-   - A ferramenta de geração **nunca** aceita `tenant_id` fornecido como parâmetro da LLM.
-   - O `tenant_id` é injetado no ambiente de execução da sessão pelo orquestrador (`copymonster-dsh-server-login`) através das variáveis seguras de sessão (`DSH_TENANT_ID`, `DSH_USER_ID`).
-2. **Chaves de API Centralizadas e Protegidas**:
-   - A chave da Fal.ai (`FAL_KEY`) reside estritamente nas variáveis de ambiente do servidor/orquestrador.
-   - Nenhuma chave de API ou credencial do provedor de imagem é enviada para o frontend ou exposta no prompt do modelo.
-3. **Segregação de Armazenamento**:
-   - As imagens ficam em bucket protegido do Supabase Storage com políticas de RLS atreladas a `auth.uid()` e `tenant_id`.
-   - Um tenant jamais tem permissão de listar ou sobrescrever arquivos de outros tenants.
+### 3.3. Propagação Transparente para Todos os Tenants
+1. **Configuração Única no Admin**: O Admin salva o provedor e modelo de imagem uma única vez no painel.
+2. **Propagação Automática via Orquestrador**: O orquestrador (`copymonster-dsh-server-login`) consulta `/api/internal/platform-model-routing` (assinado via HMAC SHA-256) e injeta a política ativa no runtime.
+3. **Consumo no Carousel MCP**: O MCP de carrossel consulta a rota da plataforma:
+   - Se o Admin definiu `fal.ai`, utiliza o client da Fal.ai com a chave master.
+   - Se definiu `openrouter`, utiliza a rota `/api/v1/images/generations` do OpenRouter com a chave master existente.
+4. **Isolamento Total**: O tenant nunca enxerga a chave de API real, não tem acesso a rotas de outros provedores e não precisa configurar nada para começar a gerar imagens.
 
 ---
 
-## 5. Modelo de Tarifação e Consumo de Tokens da Assinatura
+## 4. Arquitetura Flexível e Agnóstica para Redes Sociais (Sem Acoplamento ao Zernio)
 
-O usuário deseja que a geração de imagens consuma do plano de tokens da sua própria assinatura. 
+O usuário destacou com precisão cirúrgica: **o CopyMonster não pode ficar engessado ao Zernio MCP**.
 
-### 5.1. Regra de Conversão de Tokens
-Como o plano do usuário é medido em **Tokens** (ex.: 1.000.000 de tokens no trial ou plano mensal), estabelecemos uma tabela de equivalência que cobre o custo da API com ampla margem de sustentabilidade:
+### 4.1. Princípio da Separação de Responsabilidades (SRP)
+- **O Carousel MCP** tem uma única missão: **Criar o conteúdo visual de excelência** (roteiro, geração de fundos por IA, diagramação headless dos slides em 1080x1350px, exportação PNG/WebP, upload para storage isolado e retorno dos links públicos).
+- **O Publicador Social** é uma ferramenta externa e intercambiável, conectada pelo próprio usuário ou tenant conforme sua preferência.
 
-| Operação | Custo Real da API (Fal.ai) | Tokens Cobrados da Assinatura | Margem Bruta Estimada |
+### 4.2. Fluxo de Publicação Aberto e Natural
+Quando o Carousel MCP conclui um carrossel, ele entrega um payload universal e padronizado:
+
+```json
+{
+  "carousel_id": "car_982341",
+  "slide_count": 7,
+  "slides": [
+    { "index": 1, "url": "https://storage.copymonster.co/.../slide_1.webp", "type": "cover" },
+    { "index": 2, "url": "https://storage.copymonster.co/.../slide_2.webp", "type": "content" }
+  ],
+  "caption": "5 Erros fatais no tráfego pago que destroem o seu ROI... #marketing #trafego",
+  "recommended_platforms": ["instagram", "linkedin", "facebook"]
+}
+```
+
+A partir desse retorno padronizado, o Agente CopyMonster age com total liberdade no chat:
+1. **Se o tenant tiver o Zernio MCP conectado**: O agente pergunta: *"Deseja que eu publique diretamente pelo Zernio no Instagram e LinkedIn?"* e aciona o Zernio.
+2. **Se o tenant tiver outro conector (Ayrshare, Buffer, Zapier, Publer, etc.)**: O agente aciona a ferramenta desse conector correspondente.
+3. **Se o tenant não tiver nenhum conector social**: O agente exibe o carrossel no chat com botões de download direto para que o usuário poste manualmente.
+
+Dessa forma, a plataforma fica **100% modular e à prova de futuro**.
+
+---
+
+## 5. A Arquitetura Híbrida de Carrosséis (IA + Diagramação Headless)
+
+Para garantir qualidade impecável sem erros ortográficos em português ou perda de identidade de marca:
+
+1. **Roteiro Estratégico (LLM)**: O agente cria o conteúdo dos slides (Gancho, Problema, Solução, Passos, CTA).
+2. **Geração de Assets Visuais (Flux Schnell / Fal.ai ou OpenRouter)**: A IA gera texturas conceituais, cenários e iluminação de estúdio (sem texto poluído na imagem).
+3. **Diagramação Vetorial Headless (Satori / Resvg / Sharp)**:
+   - Injeta a imagem de fundo com overlay de contraste controlado.
+   - Renderiza tipografia nítida em alta definição (fontes Montserrat, Syne, Inter).
+   - Aplica paleta da marca (Dark/Gold `#E5A93C`, Minimal, etc.).
+   - Insere paginação ("01 / 07") e identificador do tenant (`@copymonster`).
+4. **Armazenamento Seguro**: Salva em bucket Supabase isolado por tenant (`/tenants/<tenant_id>/carousels/...`).
+
+---
+
+## 6. Modelo de Tarifação e Consumo de Tokens da Assinatura
+
+O consumo de imagem é convertido diretamente para a cota de **Tokens** da assinatura do usuário:
+
+| Operação | Custo Real da API | Tokens Cobrados | Margem Bruta Estimada |
 |---|---|---|---|
-| **1 Imagem Individual (Flux Schnell)** | $0,0035 (~R$ 0,02) | **2.500 tokens** | ~80% |
-| **Carrossel Básico (5 slides)** | $0,0175 (~R$ 0,10) | **12.500 tokens** | ~80% |
-| **Carrossel Completo (7 slides)** | $0,0245 (~R$ 0,14) | **17.500 tokens** | ~80% |
-| **Carrossel Estendido (10 slides)** | $0,0350 (~R$ 0,20) | **25.000 tokens** | ~80% |
+| **1 Imagem Individual (Flux)** | $0,0035 - $0,0080 | **2.500 tokens** | 75% - 85% |
+| **Carrossel 5 slides** | $0,0175 - $0,0400 | **12.500 tokens** | 75% - 85% |
+| **Carrossel 7 slides** | $0,0245 - $0,0560 | **17.500 tokens** | 75% - 85% |
+| **Carrossel 10 slides** | $0,0350 - $0,0800 | **25.000 tokens** | 75% - 85% |
 
-*Exemplo Prático:* Em um plano de 500.000 tokens/mês, o cliente pode gerar até 28 carrosséis completos de 7 slides (ou combinar geração de copy e carrosséis). Isso entrega um valor percebido gigantesco para o cliente final e mantém o custo real de infraestrutura abaixo de **R$ 3,90 por mês por usuário ativo**.
-
-### 5.2. Mecanismo Transacional Seguro no Supabase (Sem Débito Fantasma)
-Para evitar que o usuário seja cobrado se a API falhar:
-1. **Pre-check**: Invoca `check_tenant_quota(tenant_id)` antes de chamar a Fal.ai. Se não houver saldo de tokens ou a assinatura estiver vencida, a operação é bloqueada de imediato com aviso amigável.
-2. **Reserva / Débito Atômico**: Invoca a RPC segura `consume_tenant_image_tokens(p_tenant_id, p_tokens, p_job_id)`.
-3. **Registro de Auditoria**: Grava um registro na nova tabela `public.tenant_carousel_jobs`.
-4. **Reembolso Automático em Falhas**: Se a chamada à API externa sofrer timeout ou rejeição, o MCP dispara imediatamente `refund_tenant_token_usage(p_tenant_id, p_tokens, p_job_id)`, garantindo integridade e confiabilidade.
+### Mecanismo Transacional Seguro
+1. **Pre-check**: Invoca `check_tenant_quota(tenant_id)` antes da chamada de imagem.
+2. **Débito Atômico**: Registra o débito via RPC `increment_my_tenant_token_usage(p_tokens)`.
+3. **Auditoria**: Registra na tabela `tenant_carousel_jobs`.
+4. **Reembolso Automático**: Em caso de timeout ou falha na API de imagem, invoca `refund_tenant_token_usage(p_tokens)` imediatamente.
 
 ---
 
-## 6. Arquitetura do Pacote no Ecossistema DSH
+## 7. Pacote MCP Isolado e Registro Seguro no DSH
 
-Para evitar os erros ocorridos na tentativa anterior (onde `generate-image` foi injetado de forma invasiva no `tool-fs` com schema inválido), a implementação da Fase 1 adota o **Padrão de Pacote MCP Isolado**:
-
-### 6.1. Novo Pacote: `@deepseek-ai/dsh-experimental-carousel-mcp`
-- Localização: `packages/experimental/carousel-mcp` em `copymonster-launch`.
-- Estrutura idêntica à do já homologado `zernio-mcp`.
-- Ferramentas expostas via MCP:
-  1. `mcp__carousel__generate_slide_image`: Gera uma imagem/fundo temático via Fal.ai com o formato selecionado (1080x1350 ou 1080x1080).
-  2. `mcp__carousel__compose_slide`: Compõe título, subtítulo, texto, avatar, handle do usuário e overlay sobre o fundo gerado.
-  3. `mcp__carousel__create_full_carousel`: Executa o fluxo completo (planejamento -> geração dos fundos -> diagramação dos slides -> empacotamento das URLs).
-  4. `mcp__carousel__list_templates`: Lista templates prontos (Dark/Gold, Minimalista Clean, Editorial Bold, Startup Tech, etc.).
-
-### 6.2. Provisionamento Automático no Orquestrador
-No arquivo `copymonster-dsh-server-login/src/fs/local-user-fs.ts`, o pacote é registrado na constante `MCP_BUNDLES`:
+Para evitar qualquer instabilidade no DSH Core:
+- Pacote criado em: `packages/experimental/carousel-mcp/` em `copymonster-launch`.
+- Schemas estritamente validados contra a DSL Cordis.
+- Registrado em `copymonster-dsh-server-login/src/fs/local-user-fs.ts` no array `MCP_BUNDLES`:
 
 ```typescript
 const MCP_BUNDLES: readonly McpBundle[] = [
   { bundle: '@deepseek-ai/dsh-experimental-zernio-mcp', rowId: 'zernio-mcp' },
-  { bundle: '@deepseek-ai/dsh-experimental-carousel-mcp', rowId: 'carousel-mcp' }, // <-- Novo bundle isolado
+  { bundle: '@deepseek-ai/dsh-experimental-carousel-mcp', rowId: 'carousel-mcp' }, // <-- Isolado
   { bundle: '@deepseek-ai/dsh-experimental-sendpulse-mcp', rowId: 'sendpulse-mcp' },
   { bundle: '@deepseek-ai/dsh-experimental-leadlovers-mcp', rowId: 'leadlovers-mcp' },
   { bundle: '@deepseek-ai/dsh-experimental-kiwify-mcp', rowId: 'kiwify-mcp' },
 ]
 ```
-Desta forma, todo novo tenant (e tenants existentes no restart) recebem a ferramenta automaticamente, sem intervenção manual.
-
----
-
-## 7. Integração Ponta a Ponta com Zernio MCP
-
-Quando o usuário solicitar no chat:
-> *"Crie um carrossel sobre '5 Erros Fatais no Tráfego Pago' e publique no meu Instagram pelo Zernio"*
-
-O agente seguirá a seguinte esteira:
-1. **Passo 1 (Copywriting)**: Elabora os textos dos 7 slides utilizando o tom de voz do tenant.
-2. **Passo 2 (Verificação de Cotas)**: O MCP valida que o tenant possui tokens disponíveis.
-3. **Passo 3 (Geração e Composição)**: Invoca `mcp__carousel__create_full_carousel`, gerando os 7 slides PNG em 1080x1350px.
-4. **Passo 4 (Exibição no Chat)**: Apresenta a prévia dos slides no chat para conferência do usuário.
-5. **Passo 5 (Publicação Automática)**: Com a aprovação, o agente aciona a ferramenta do Zernio MCP (`mcp__zernio__post_publish`), enviando a lista de URLs públicas das imagens geradas e a legenda com hashtags.
 
 ---
 
 ## 8. Plano de Ação Passo a Passo para Implementação (Fase 1)
 
-A execução deste plano será dividida em 6 etapas rigorosas e sequenciais:
+### Etapa 1: Governança no Supabase & Roteamento Centralizado
+- **Ação 1.1**: Adicionar colunas `image_provider`, `image_model`, `image_credential_ref` à tabela `platform_model_routing` via migration.
+- **Ação 1.2**: Criar tabela `tenant_carousel_jobs` e RPC de estorno `refund_tenant_token_usage`.
+- **Ação 1.3**: Atualizar o endpoint `/api/internal/platform-model-routing` para expor a rota de imagem com assinatura HMAC.
 
-### Etapa 1: Infraestrutura de Banco e Governança de Tokens (Supabase)
-- **Ação 1.1**: Criar migration `063_tenant_carousel_jobs_and_token_billing.sql`.
-- **Ação 1.2**: Tabela `tenant_carousel_jobs` para histórico, auditoria, status e métricas de consumo.
-- **Ação 1.3**: RPCs `consume_tenant_image_tokens` e `refund_tenant_token_usage` (`SECURITY DEFINER`, search_path restrito, acessível apenas por `service_role` ou chamadas autenticadas do tenant).
-- **Ação 1.4**: Testar idempotência e cobertura de testes das RPCs.
+### Etapa 2: UI no Painel Admin ("Settings > Models > Provider routing")
+- **Ação 2.1**: Expandir `PlatformRoutingCard.tsx` com o bloco **"Image & Design Model Routing"** (seleção de Provedor: Fal.ai / OpenRouter; Modelo; Credencial).
+- **Ação 2.2**: Adicionar chaves de tradução i18n em `en.ts` e `zh.ts`.
 
-### Etapa 2: Motor de Composição Visual Headless
-- **Ação 2.1**: Desenvolver módulo de diagramação baseado em `@resvg/resvg-js` e `satori` ou `sharp` em `packages/experimental/carousel-mcp/src/composer/`.
-- **Ação 2.2**: Criar catálogo inicial com 4 templates de alta conversão:
-  - `dark-gold` (Padrão de prestígio do CopyMonster: fundo escuro, detalhes em ouro `#E5A93C`, tipografia marcante).
-  - `clean-minimal` (Fundo claro, tipografia preta sólida, estética moderna).
-  - `bold-editorial` (Tipografia display imponente para ganchos virais).
-  - `creator-focus` (Foco em autoridade com destaque para foto/avatar e bio do criador).
-- **Ação 2.3**: Testes unitários de renderização de imagem para garantir fidelidade em 1080x1350px.
+### Etapa 3: Motor de Composição Headless de Carrosséis
+- **Ação 3.1**: Desenvolver módulo de diagramação baseado em `@resvg/resvg-js` e `satori` em `packages/experimental/carousel-mcp/src/composer/`.
+- **Ação 3.2**: Criar catálogo de templates (Dark/Gold, Clean Minimal, Bold Editorial, Creator Focus).
 
-### Etapa 3: Cliente do Provedor de Imagem (Fal.ai / Flux.1 Schnell)
-- **Ação 3.1**: Implementar wrapper leve do SDK da Fal.ai em `packages/experimental/carousel-mcp/src/provider/fal.ts`.
-- **Ação 3.2**: Configurar fallbacks e tratamento de erros de rede/timeout com retries exponenciais curtos.
-- **Ação 3.3**: Sanitização de prompts para garantir conformidade e qualidade estética elevada.
+### Etapa 4: Adaptador Unificado de Provedores de Imagem (Fal.ai + OpenRouter)
+- **Ação 4.1**: Implementar `ImageProviderAdapter` suportando tanto a API da Fal.ai quanto a rota `/api/v1/images/generations` do OpenRouter.
+- **Ação 4.2**: Testes unitários com mocks de resposta para garantir resiliência e retries.
 
-### Etapa 4: Construção do Pacote MCP Isolado
-- **Ação 4.1**: Criar a estrutura completa do plugin Cordis em `packages/experimental/carousel-mcp/`.
-- **Ação 4.2**: Definir schemas estritamente compatíveis com a DSL do Cordis (evitando recursão `items.required`).
-- **Ação 4.3**: Configurar build e empacotamento com `tsdown`.
-- **Ação 4.4**: Escrever testes automatizados em Vitest cobrindo registro de ferramentas, chamada e retorno estruturado.
+### Etapa 5: Pacote MCP `@deepseek-ai/dsh-experimental-carousel-mcp`
+- **Ação 5.1**: Implementar o servidor MCP com ferramentas `mcp__carousel__create_full_carousel`, `mcp__carousel__generate_slide_image` e `mcp__carousel__list_templates`.
+- **Ação 5.2**: Testar schema compliance com a DSL do Cordis.
+- **Ação 5.3**: Adicionar ao `MCP_BUNDLES` do orquestrador `copymonster-dsh-server-login`.
 
-### Etapa 5: Provisionamento no Orquestrador (`copymonster-dsh-server-login`)
-- **Ação 5.1**: Adicionar `@deepseek-ai/dsh-experimental-carousel-mcp` ao array `MCP_BUNDLES` em `src/fs/local-user-fs.ts`.
-- **Ação 5.2**: Injetar variável segura `FAL_KEY` no ambiente do orquestrador via segredos do sistema.
-- **Ação 5.3**: Garantir montagem automática no perfil de novos tenants e backfill nos tenants existentes.
-
-### Etapa 6: Validação Integrada e Homologação E2E
-- **Ação 6.1**: Teste isolado em tenant de teste:
-  1. Criação de carrossel de 5 slides pelo chat.
-  2. Verificação de débito correto de tokens no Supabase (`current_period_tokens_used`).
-  3. Verificação da geração dos arquivos no Storage.
-  4. Disparo de publicação para Zernio MCP com as mídias geradas.
-- **Ação 6.2**: Teste de resiliência: simulação de falha na API externa para verificar estorno imediato dos tokens debitados.
-- **Ação 6.3**: Relatório final de homologação para liberação em produção.
+### Etapa 6: Validação Ponta a Ponta e Testes E2E
+- **Ação 6.1**: Teste completo: Geração de carrossel de 7 slides via chat -> Débito de tokens no Supabase -> Envio padronizado para postagem social ou download.
+- **Ação 6.2**: Teste de resiliência e estorno automático de tokens em falha forçada de API.
+- **Ação 6.3**: Homologação com o usuário.
 
 ---
 
-## 9. Riscos Mapeados e Medidas Preventivas
+## 9. Conclusão e Próximos Passos
 
-| Risco | Impacto | Mitigação Arquitetural |
-|---|---|---|
-| **Quebra de inicialização do DSH** | Crítico | Não tocar em `packages/core/` nem `packages/fs/tool-fs`. Usar exclusivamente pacote experimental isolado (`packages/experimental/carousel-mcp`). |
-| **Incompatibilidade de JSON Schema no Cordis** | Alto | Validar os schemas das ferramentas MCP contra a DSL Cordis com testes unitários antes de qualquer deploy. |
-| **Consumo descontrolado de custos de API** | Alto | Pre-check obrigatório de saldo de tokens antes da chamada à API externa. Limite máximo de slides por carrossel (teto de 10 slides). |
-| **Falha de rede ou timeout na geração de imagem** | Médio | Sistema de reembolso automático de tokens via RPC `refund_tenant_token_usage`. |
-| **Vazamento de imagens entre tenants** | Crítico | Isolamento estrito por pastas no Storage (`/tenants/<tenant_id>/...`) com RLS habilitado. |
+Com este plano revisado:
+1. **Você tem total liberdade social**: O carrossel funciona com Zernio, Buffer ou qualquer outro conector futuro.
+2. **Você pode usar OpenRouter ou Fal.ai**: Sem ficar preso a um único fornecedor, podendo começar com a chave OpenRouter que já possui.
+3. **Você gerencia tudo no Admin**: Novo campo em "Provider routing" para definir a rota de imagem dos tenants uma única vez, sem qualquer troca manual.
 
----
-
-## 10. Conclusão e Próximos Passos
-
-Este plano estabelece as fundações técnicas para transformar o CopyMonster em uma potência de marketing visual automatizado. O custo operacional estimado de **~R$ 0,14 por carrossel** garante margens saudáveis de mais de 80% sobre os tokens debitados dos usuários, enquanto a arquitetura híbrida assegura carrosséis impecáveis, sem erros de português e prontos para publicação via Zernio MCP.
-
-**Aguardando a sua análise e aprovação formal para dar início à Etapa 1.**
+**Aguardando sua aprovação para iniciar a Etapa 1.**

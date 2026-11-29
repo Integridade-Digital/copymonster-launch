@@ -305,6 +305,11 @@ export class SessionCommandController {
     if (positioningMappingId === undefined && identity?.tenantId !== undefined) {
       positioningMappingId = await this.defaultPositioningMappingId(identity.userId, token)
     }
+    // Register the session in the tenant map so the positioning-injection plugin
+    // can read the DNA on subsequent prompt assemblies. The map is keyed on the
+    // Session object itself (WeakMap), so we always use created.agent.session when
+    // it is a valid object reference; the positioning-injection plugin reads from
+    // this map using agent?.session, so the key must match.
     if (identity?.tenantId && typeof created.agent.session === 'object' && created.agent.session !== null) {
       sessionTenantMap.set(created.agent.session, {
         tenantId: identity.tenantId,
@@ -312,6 +317,10 @@ export class SessionCommandController {
         ...(token === undefined ? {} : { authToken: token }),
         ...(positioningMappingId === undefined ? {} : { positioningMappingId }),
       })
+    }
+    // Upsert the session index only when we have a valid session object reference,
+    // since that's what the indexer expects for sandbox confinement.
+    if (identity?.tenantId && typeof created.agent.session === 'object' && created.agent.session !== null) {
       upsertSessionIndex({
         sessionId: String(sessionId),
         title: undefined,

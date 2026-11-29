@@ -55,6 +55,7 @@ allowBuilds:
   '@deepseek-ai/dsh-subprocess-local@0.2.1-rc.3': true
   electron-winstaller: false
   msgpackr-extract: false
+  sharp: set this to true or false
 
 minimumReleaseAgeExclude:
   - '@botiverse/oar@0.67.0'

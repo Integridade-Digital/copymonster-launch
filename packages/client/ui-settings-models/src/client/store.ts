@@ -259,7 +259,18 @@ export class ModelsSettingsStore {
       this.failLoad(mirrored.error)
       return
     }
+    const DEPRECATED_PURGED_PROVIDERS = new Set([
+      'agentrouter',
+      'bai',
+      'apx',
+      'tokenharbor',
+      'mistral',
+      'iteracompute',
+      'iteracomputecustom',
+      'iteracompute-custom',
+    ])
     const providers = joinProviderDirectory(registered.value, declared.value)
+      .filter(entry => !DEPRECATED_PURGED_PROVIDERS.has(entry.provider.toLowerCase()))
     const writable = mirrored.view.writable
     const views: readonly SettingsNamespaceView[] = mirrored.view.namespaces
     const namespaces = new Map(views.map(view => [view.ns, view]))

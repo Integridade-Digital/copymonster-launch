@@ -571,3 +571,30 @@ it('removes the account row after sign-out and restores it after sign-in', async
   await store.load()
   expect(store.store.getSnapshot().rows[0]?.entry.provider).toBe('deepseek-account')
 })
+
+it('purges deprecated providers from the directory rows', async () => {
+  const overrides = {
+    providers: async () => ok({
+      providers: [
+        { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek-official', settingsPath: [] },
+        { provider: 'agentrouter', displayName: 'AgentRouter', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'agentrouter'] },
+        { provider: 'bai', displayName: 'B.AI', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'bai'] },
+        { provider: 'apx', displayName: 'Apmix', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'apx'] },
+        { provider: 'tokenharbor', displayName: 'Harbor', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'tokenharbor'] },
+        { provider: 'mistral', displayName: 'Mistral', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'mistral'] },
+        { provider: 'iteracomputeCustom', displayName: 'Iteracompute Custom', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'iteracomputeCustom'] },
+      ],
+    }),
+  }
+  const { ctx, mirror } = api(overrides)
+  const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+  await store.load()
+  const providerNames = store.store.getSnapshot().rows.map(row => row.entry.provider)
+  expect(providerNames).toContain('deepseek-official')
+  expect(providerNames).not.toContain('agentrouter')
+  expect(providerNames).not.toContain('bai')
+  expect(providerNames).not.toContain('apx')
+  expect(providerNames).not.toContain('tokenharbor')
+  expect(providerNames).not.toContain('mistral')
+  expect(providerNames).not.toContain('iteracomputeCustom')
+})

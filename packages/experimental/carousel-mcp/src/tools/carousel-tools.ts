@@ -1,0 +1,281 @@
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { ImageAdapter } from '../adapters/image-adapter.ts'
+import { renderSlideSvg, type SlideData } from '../composer/renderer.ts'
+import { CAROUSEL_THEMES } from '../composer/templates.ts'
+import { CarouselQuotaStore } from '../store.ts'
+
+export interface ToolContext {
+  store: CarouselQuotaStore
+  imageAdapter: ImageAdapter
+  tenantId?: string
+}
+
+function text(value: string): { type: 'text'; text: string }[] {
+  return [{ type: 'text', text: value }]
+}
+
+/**
+ * Tool: mcp__carousel__list_templates
+ */
+export function createListTemplatesTool() {
+  return defineTool({
+    name: 'mcp__carousel__list_templates',
+    description: 'Lists available carousel design themes and color palettes for slide generation.',
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          message: { type: 'string', required: true },
+          templates: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string', required: true },
+                name: { type: 'string', required: true },
+                accentColor: { type: 'string', required: true },
+              },
+            },
+          },
+        },
+      },
+      render: (_args: unknown, value: { message?: string }) => text(value.message ?? ''),
+    },
+    async execute() {
+      const templates = Object.values(CAROUSEL_THEMES).map(t => ({
+        id: t.id,
+        name: t.name,
+        accentColor: t.accentColor,
+      }))
+      return {
+        ok: true,
+        message: `Available templates: ${templates.map(t => `${t.name} (${t.id})`).join(', ')}`,
+        templates,
+      }
+    },
+  })
+}
+
+/**
+ * Tool: mcp__carousel__generate_slide_image
+ */
+export function createGenerateSlideImageTool(context: ToolContext) {
+  return defineTool({
+    name: 'mcp__carousel__generate_slide_image',
+    description: 'Generates a high-resolution background or conceptual illustration using Fal.ai or OpenRouter Flux models. Debits tokens from the tenant subscription.',
+    parameters: {
+      prompt: { type: 'string', required: true, description: 'Conceptual visual prompt in English for optimal diffusion results' },
+      provider: { type: 'string', description: 'Provider override: fal.ai or openrouter' },
+      model: { type: 'string', description: 'Model override (e.g. fal-ai/flux/schnell)' },
+      aspectRatio: { type: 'string', description: 'Aspect ratio: 4:5 (portrait) or 1:1 (square)' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          url: { type: 'string', required: true },
+          provider: { type: 'string', required: true },
+          model: { type: 'string', required: true },
+          tokensCharged: { type: 'number', required: true },
+          message: { type: 'string', required: true },
+        },
+      },
+      render: (_args: unknown, value: { message?: string }) => text(value.message ?? ''),
+    },
+    async execute(args: { prompt: string; provider?: string; model?: string; aspectRatio?: string }) {
+      const TOKENS_PER_IMAGE = 25000
+
+      // 1. Quota check
+      const quota = await context.store.checkQuota(context.tenantId)
+      if (!quota.allowed) {
+        throw new Error(quota.reason || 'Saldo de tokens insuficiente no seu plano CopyMonster. Realize um upgrade de assinatura.')
+      }
+
+      // 2. Image generation
+      try {
+        const result = await context.imageAdapter.generate({
+          prompt: args.prompt,
+          provider: args.provider,
+          model: args.model,
+          aspectRatio: (args.aspectRatio === '1:1' ? '1:1' : '4:5'),
+        })
+
+        // 3. Token debit
+        await context.store.chargeTokens(TOKENS_PER_IMAGE, context.tenantId)
+
+        return {
+          ok: true,
+          url: result.url,
+          provider: result.provider,
+          model: result.model,
+          tokensCharged: TOKENS_PER_IMAGE,
+          message: `Imagem gerada com sucesso via ${result.provider} (${result.model}). ${TOKENS_PER_IMAGE.toLocaleString()} tokens debitados. URL: ${result.url}`,
+        }
+      } catch (error) {
+        throw new Error(`Falha na geração de imagem: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+}
+
+/**
+ * Tool: mcp__carousel__create_full_carousel
+ */
+export function createFullCarouselTool(context: ToolContext) {
+  return defineTool({
+    name: 'mcp__carousel__create_full_carousel',
+    description: 'Generates a full professional multi-slide social carousel (1080x1350px 4:5) with crisp rendered typography, progress indicators, and optional AI conceptual backgrounds. Debits tokens from the tenant subscription.',
+    parameters: {
+      theme: { type: 'string', description: 'Theme id: dark_gold, clean_minimal, bold_editorial, creator_vibrant' },
+      caption: { type: 'string', description: 'Social media caption with hashtags and CTA' },
+      handle: { type: 'string', description: 'Social handle (e.g. @seu.perfil)' },
+      slides: {
+        type: 'array',
+        required: true,
+        description: 'Array of slide definitions (minimum 2 slides, recommended 5 to 7)',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            title: { type: 'string', required: true },
+            body: { type: 'string' },
+            type: { type: 'string', description: 'hook, content, or cta' },
+            badge: { type: 'string' },
+            backgroundPrompt: { type: 'string', description: 'Optional prompt to generate an AI visual background for this slide' },
+            bullets: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+        },
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          message: { type: 'string', required: true },
+          slideCount: { type: 'number', required: true },
+          caption: { type: 'string' },
+          tokensCharged: { type: 'number', required: true },
+          slides: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                index: { type: 'number', required: true },
+                title: { type: 'string', required: true },
+                type: { type: 'string', required: true },
+                svgContent: { type: 'string', required: true },
+                backgroundImageUrl: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      render: (_args: unknown, value: { message?: string }) => text(value.message ?? ''),
+    },
+    async execute(args: {
+      theme?: string
+      caption?: string
+      handle?: string
+      slides: Array<{
+        title: string
+        body?: string
+        type?: string
+        badge?: string
+        backgroundPrompt?: string
+        bullets?: string[]
+      }>
+    }) {
+      const slidesInput = args.slides || []
+      if (slidesInput.length < 2) {
+        throw new Error('Um carrossel de alto nível deve ter no mínimo 2 slides (Hook inicial e Conteúdo/CTA).')
+      }
+
+      // Calculate token cost: 10,000 base per slide + 25,000 per slide with AI image background
+      const aiImageSlidesCount = slidesInput.filter(s => !!s.backgroundPrompt).length
+      const totalTokens = (slidesInput.length * 10000) + (aiImageSlidesCount * 25000)
+
+      // 1. Quota check
+      const quota = await context.store.checkQuota(context.tenantId)
+      if (!quota.allowed) {
+        throw new Error(quota.reason || 'Saldo de tokens insuficiente no seu plano CopyMonster. Realize um upgrade de assinatura.')
+      }
+
+      const totalSlides = slidesInput.length
+      const renderedSlides: Array<{
+        index: number
+        title: string
+        type: string
+        svgContent: string
+        backgroundImageUrl?: string
+      }> = []
+
+      try {
+        for (let i = 0; i < slidesInput.length; i++) {
+          const raw = slidesInput[i]
+          let bgUrl: string | undefined
+
+          if (raw.backgroundPrompt) {
+            try {
+              const img = await context.imageAdapter.generate({
+                prompt: raw.backgroundPrompt,
+                aspectRatio: '4:5',
+              })
+              bgUrl = img.url
+            } catch (err) {
+              console.warn(`[carousel-mcp] background image generation failed for slide ${i + 1}:`, err)
+            }
+          }
+
+          const slideData: SlideData = {
+            index: i + 1,
+            total: totalSlides,
+            type: (raw.type as 'hook' | 'content' | 'cta') || (i === 0 ? 'hook' : (i === totalSlides - 1 ? 'cta' : 'content')),
+            title: raw.title,
+            body: raw.body,
+            bullets: raw.bullets,
+            badge: raw.badge,
+            backgroundImageUrl: bgUrl,
+            handle: args.handle,
+          }
+
+          const svg = renderSlideSvg(slideData, args.theme || 'dark_gold')
+          renderedSlides.push({
+            index: i + 1,
+            title: raw.title,
+            type: slideData.type,
+            svgContent: svg,
+            backgroundImageUrl: bgUrl,
+          })
+        }
+
+        // Charge tokens
+        await context.store.chargeTokens(totalTokens, context.tenantId)
+
+        return {
+          ok: true,
+          message: `Carrossel completo de ${totalSlides} slides criado com sucesso! ${totalTokens.toLocaleString()} tokens debitados da sua assinatura. Pronto para publicação via Zernio ou download.`,
+          slideCount: totalSlides,
+          caption: args.caption || '',
+          tokensCharged: totalTokens,
+          slides: renderedSlides,
+        }
+      } catch (error) {
+        // Refund on catastrophic error
+        await context.store.refundTokens(totalTokens, context.tenantId)
+        throw new Error(`Falha ao compor carrossel: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    },
+  })
+}

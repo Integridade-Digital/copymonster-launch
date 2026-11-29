@@ -53,6 +53,9 @@ interface MaskSettingsConfig {
   fallbackPolicy?: {
     enabled?: boolean
   }
+  imageProvider?: string
+  imageModel?: string
+  imageCredentialRef?: string
 }
 
 /** One draft route: empty strings mean the mask follows the catalog order. */
@@ -66,6 +69,8 @@ interface RoutingDraft {
   primary: RouteDraft
   fallback: RouteDraft
   fallbackEnabled: boolean
+  image: RouteDraft
+  imageCredentialRef: string
 }
 
 /** Value of a pair selector that clears the route. */
@@ -77,6 +82,8 @@ function draftOf(stored: MaskSettingsConfig): RoutingDraft {
     primary: { provider: stored.primaryProvider ?? AUTOMATIC, model: stored.primaryModel ?? AUTOMATIC },
     fallback: { provider: stored.fallbackProvider ?? AUTOMATIC, model: stored.fallbackModel ?? AUTOMATIC },
     fallbackEnabled: stored.fallbackPolicy?.enabled ?? true,
+    image: { provider: stored.imageProvider ?? AUTOMATIC, model: stored.imageModel ?? AUTOMATIC },
+    imageCredentialRef: stored.imageCredentialRef ?? AUTOMATIC,
   }
 }
 
@@ -87,6 +94,9 @@ function sameDraft(left: RoutingDraft, right: RoutingDraft): boolean {
     && left.fallback.provider === right.fallback.provider
     && left.fallback.model === right.fallback.model
     && left.fallbackEnabled === right.fallbackEnabled
+    && left.image.provider === right.image.provider
+    && left.image.model === right.image.model
+    && left.imageCredentialRef === right.imageCredentialRef
 }
 
 /**
@@ -158,6 +168,9 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
         { op: 'set', path: ['fallbackProvider'], value: draft.fallback.provider },
         { op: 'set', path: ['fallbackModel'], value: draft.fallback.model },
         { op: 'set', path: ['fallbackPolicy', 'enabled'], value: draft.fallbackEnabled },
+        { op: 'set', path: ['imageProvider'], value: draft.image.provider },
+        { op: 'set', path: ['imageModel'], value: draft.image.model },
+        { op: 'set', path: ['imageCredentialRef'], value: draft.imageCredentialRef },
       // A card that reached the Host without a described namespace writes unfenced.
       ], maskNamespace?.revision)
       if (outcome.kind === 'written') {
@@ -270,6 +283,80 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
       <div className={styles.grid}>
         {renderRoute('primary', t('routingPrimaryTitle'), t('routingPrimaryProvider'), t('routingPrimaryModel'))}
         {renderRoute('fallback', t('routingFallbackTitle'), t('routingFallbackProvider'), t('routingFallbackModel'))}
+      </div>
+
+      <div className={styles.sectionBox} style={{ marginTop: '1rem' }}>
+        <span className={styles.sectionTitle}>{t('routingImageTitle')}</span>
+        {draft.image.provider === AUTOMATIC && (
+          <p className={styles.hint}>{t('routingImageAuto')}</p>
+        )}
+        <div className={styles.grid}>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="routing-image-provider">{t('routingImageProvider')}</label>
+            <select
+              id="routing-image-provider"
+              className={`${styles.select} ${styles.selectInput}`}
+              value={draft.image.provider}
+              disabled={!canEdit}
+              onChange={(e) => {
+                setStatusMessage(null)
+                const prov = e.target.value
+                setDraft(c => ({
+                  ...c,
+                  image: { provider: prov, model: prov === 'fal.ai' ? 'fal-ai/flux/schnell' : (prov === 'openrouter' ? 'black-forest-labs/flux-1-schnell' : AUTOMATIC) }
+                }))
+              }}
+            >
+              <option value="">{t('routingAutomatic')}</option>
+              <option value="fal.ai">Fal.ai (Flux Schnell / Dev)</option>
+              <option value="openrouter">OpenRouter (Flux 1)</option>
+            </select>
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="routing-image-model">{t('routingImageModel')}</label>
+            <select
+              id="routing-image-model"
+              className={`${styles.select} ${styles.selectInput}`}
+              value={draft.image.model}
+              disabled={!canEdit || draft.image.provider === AUTOMATIC}
+              onChange={(e) => {
+                setStatusMessage(null)
+                setDraft(c => ({ ...c, image: { ...c.image, model: e.target.value } }))
+              }}
+            >
+              <option value="">{t('routingAutomaticModel')}</option>
+              {draft.image.provider === 'fal.ai' && (
+                <>
+                  <option value="fal-ai/flux/schnell">fal-ai/flux/schnell (Ultra fast)</option>
+                  <option value="fal-ai/flux/dev">fal-ai/flux/dev (High fidelity)</option>
+                  <option value="fal-ai/flux-pro/v1.1">fal-ai/flux-pro/v1.1 (Pro)</option>
+                </>
+              )}
+              {draft.image.provider === 'openrouter' && (
+                <>
+                  <option value="black-forest-labs/flux-1-schnell">black-forest-labs/flux-1-schnell</option>
+                  <option value="black-forest-labs/flux-1-dev">black-forest-labs/flux-1-dev</option>
+                </>
+              )}
+            </select>
+          </div>
+        </div>
+        <div className={styles.field} style={{ marginTop: '0.75rem' }}>
+          <label className={styles.label} htmlFor="routing-image-cred">{t('routingImageCredentialRef')}</label>
+          <select
+            id="routing-image-cred"
+            className={`${styles.select} ${styles.selectInput}`}
+            value={draft.imageCredentialRef}
+            disabled={!canEdit || draft.image.provider === AUTOMATIC}
+            onChange={(e) => {
+              setStatusMessage(null)
+              setDraft(c => ({ ...c, imageCredentialRef: e.target.value }))
+            }}
+          >
+            <option value="">{t('routingImageCredEnv')}</option>
+            <option value="catalog:openrouter">{t('routingImageCredCatalog')}</option>
+          </select>
+        </div>
       </div>
 
       <div className={styles.policyOption}>

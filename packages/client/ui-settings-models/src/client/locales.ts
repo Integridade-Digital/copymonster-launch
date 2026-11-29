@@ -183,6 +183,13 @@ export const en = {
   routingConflict: 'Routing settings changed. Review the current values before saving again.',
   routingSaved: 'Routing policy saved successfully.',
   routingError: 'Failed to save routing policy.',
+  routingImageTitle: 'Image & Design Model Routing',
+  routingImageProvider: 'Image provider',
+  routingImageModel: 'Image model',
+  routingImageAuto: 'Automatic: tenants use platform default image generator (Fal.ai Flux Schnell or OpenRouter).',
+  routingImageCredentialRef: 'Credential source',
+  routingImageCredEnv: 'Environment API Key (FAL_KEY / OPENROUTER_API_KEY)',
+  routingImageCredCatalog: 'Use OpenRouter catalog key',
 }
 
 /** The settings.models namespace key union. */
@@ -371,6 +378,13 @@ export const zh: { [Key in keyof typeof en]: string } = {
   routingConflict: '路由设置已更改。请检查当前值后再保存。',
   routingSaved: '路由策略已保存。',
   routingError: '保存路由策略失败。',
+  routingImageTitle: '图片与设计模型路由',
+  routingImageProvider: '图片提供商',
+  routingImageModel: '图片模型',
+  routingImageAuto: '自动：租户使用平台默认图像生成模型（Fal.ai Flux Schnell 或 OpenRouter）。',
+  routingImageCredentialRef: '凭据来源',
+  routingImageCredEnv: '环境变量 API 密钥 (FAL_KEY / OPENROUTER_API_KEY)',
+  routingImageCredCatalog: '使用 OpenRouter 目录密钥',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -556,6 +570,13 @@ export const ja = {
   'routingConflict': 'ルーティング設定が変更されました。再保存する前に現在の値を確認してください。',
   'routingSaved': 'ルーティングポリシーを保存しました。',
   'routingError': 'ルーティングポリシーの保存に失敗しました。',
+  'routingImageTitle': '画像・デザインモデルルーティング',
+  'routingImageProvider': '画像プロバイダー',
+  'routingImageModel': '画像モデル',
+  'routingImageAuto': '自動: テナントはプラットフォームのデフォルト画像生成（Fal.ai Flux Schnell または OpenRouter）を使用します。',
+  'routingImageCredentialRef': '認証情報の参照元',
+  'routingImageCredEnv': '環境変数 API キー (FAL_KEY / OPENROUTER_API_KEY)',
+  'routingImageCredCatalog': 'OpenRouter カタログキーを使用',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -741,6 +762,13 @@ export const es = {
   routingConflict: 'La configuración de enrutamiento cambió. Revisa los valores actuales antes de guardar de nuevo.',
   routingSaved: 'Política de enrutamiento guardada.',
   routingError: 'No se pudo guardar la política de enrutamiento.',
+  routingImageTitle: 'Enrutamiento de modelos de imagen y diseño',
+  routingImageProvider: 'Proveedor de imágenes',
+  routingImageModel: 'Modelo de imagen',
+  routingImageAuto: 'Automático: los inquilinos usan el generador de imágenes predeterminado (Fal.ai Flux Schnell u OpenRouter).',
+  routingImageCredentialRef: 'Fuente de credencial',
+  routingImageCredEnv: 'Clave API de variable de entorno (FAL_KEY / OPENROUTER_API_KEY)',
+  routingImageCredCatalog: 'Usar clave del catálogo de OpenRouter',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -926,6 +954,13 @@ export const fr = {
   routingConflict: 'Le routage a changé. Vérifiez les valeurs actuelles avant de les enregistrer à nouveau.',
   routingSaved: 'Politique de routage enregistrée.',
   routingError: 'Échec de l\'enregistrement de la politique de routage.',
+  routingImageTitle: "Routage des modèles d'image et design",
+  routingImageProvider: "Fournisseur d'images",
+  routingImageModel: "Modèle d'image",
+  routingImageAuto: "Automatique : les locataires utilisent le générateur par défaut (Fal.ai Flux Schnell ou OpenRouter).",
+  routingImageCredentialRef: "Source d'identification",
+  routingImageCredEnv: "Clé API d'environnement (FAL_KEY / OPENROUTER_API_KEY)",
+  routingImageCredCatalog: "Utiliser la clé du catalogue OpenRouter",
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1111,6 +1146,13 @@ export const de = {
   routingConflict: 'Die Routing-Einstellungen wurden geändert. Prüfen Sie die aktuellen Werte vor dem erneuten Speichern.',
   routingSaved: 'Routing-Richtlinie gespeichert.',
   routingError: 'Speichern der Routing-Richtlinie fehlgeschlagen.',
+  routingImageTitle: 'Bild- und Design-Modell-Routing',
+  routingImageProvider: 'Bild-Anbieter',
+  routingImageModel: 'Bild-Modell',
+  routingImageAuto: 'Automatisch: Mandanten verwenden den Standard-Bildgenerator der Plattform (Fal.ai Flux Schnell oder OpenRouter).',
+  routingImageCredentialRef: 'Anmeldeinformationsquelle',
+  routingImageCredEnv: 'Umgebungs-API-Schlüssel (FAL_KEY / OPENROUTER_API_KEY)',
+  routingImageCredCatalog: 'OpenRouter-Katalogschlüssel verwenden',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1296,6 +1338,13 @@ export const ru = {
   routingConflict: 'Настройки маршрутизации изменились. Проверьте текущие значения перед повторным сохранением.',
   routingSaved: 'Политика маршрутизации сохранена.',
   routingError: 'Не удалось сохранить политику маршрутизации.',
+  routingImageTitle: 'Маршрутизация моделей изображений и дизайна',
+  routingImageProvider: 'Провайдер изображений',
+  routingImageModel: 'Модель изображений',
+  routingImageAuto: 'Автоматически: арендаторы используют генератор изображений по умолчанию (Fal.ai Flux Schnell или OpenRouter).',
+  routingImageCredentialRef: 'Источник учетных данных',
+  routingImageCredEnv: 'API-ключ из переменной окружения (FAL_KEY / OPENROUTER_API_KEY)',
+  routingImageCredCatalog: 'Использовать ключ каталога OpenRouter',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1481,4 +1530,11 @@ export const pt = {
   routingConflict: 'O roteamento mudou. Revise os valores atuais antes de salvar novamente.',
   routingSaved: 'Política de roteamento salva com sucesso.',
   routingError: 'Falha ao salvar a política de roteamento.',
+  routingImageTitle: 'Roteamento de Modelos de Imagem e Design',
+  routingImageProvider: 'Provedor de imagem',
+  routingImageModel: 'Modelo de imagem',
+  routingImageAuto: 'Automático: os tenants usam o gerador padrão da plataforma (Fal.ai Flux Schnell ou OpenRouter).',
+  routingImageCredentialRef: 'Fonte de credencial',
+  routingImageCredEnv: 'Chave API de variável de ambiente (FAL_KEY / OPENROUTER_API_KEY)',
+  routingImageCredCatalog: 'Usar chave do catálogo OpenRouter',
 } satisfies Record<keyof typeof en, string>

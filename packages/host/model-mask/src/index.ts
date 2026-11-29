@@ -145,6 +145,12 @@ export interface LlmRoutingPolicy {
   readonly gatewayUrl?: string
   /** Internal session token for gateway authorization. Fallback: process.env.COPYMONSTER_INTERNAL_SESSION_TOKEN. */
   readonly internalSessionToken?: string
+  /** Administrator-pinned image provider. */
+  readonly imageProvider?: string
+  /** Administrator-pinned image model. */
+  readonly imageModel?: string
+  /** Credential source reference for image routing. */
+  readonly imageCredentialRef?: string
 }
 
 /** Resolved mask identity, routing chain, and failover policy for one turn. */
@@ -185,6 +191,12 @@ export interface Config {
   gatewayUrl: Volatile<string>
   /** Internal session token for gateway authorization. */
   internalSessionToken: Volatile<string>
+  /** Administrator-pinned image provider. */
+  imageProvider: Volatile<string>
+  /** Administrator-pinned image model. */
+  imageModel: Volatile<string>
+  /** Credential source reference for image routing. */
+  imageCredentialRef: Volatile<string>
 }
 
 /** Loader schema for {@link Config}. */
@@ -204,6 +216,9 @@ export const Config = z.object({
   applyToTenantsOnly: z.boolean().default(true).volatile(),
   gatewayUrl: z.string().default(process.env.COPYMONSTER_LLM_GATEWAY_URL ?? '').volatile(),
   internalSessionToken: z.string().default(process.env.COPYMONSTER_INTERNAL_SESSION_TOKEN ?? '').volatile(),
+  imageProvider: z.string().default('').volatile(),
+  imageModel: z.string().default('').volatile(),
+  imageCredentialRef: z.string().default('').volatile(),
 })
 
 /** Project a plugin Config to its plain identity values, dropping the live references. */
@@ -220,6 +235,9 @@ function plain(config: Config): LlmRoutingPolicy {
     primaryModel: config.primaryModel.get(),
     fallbackProvider: config.fallbackProvider.get(),
     fallbackModel: config.fallbackModel.get(),
+    imageProvider: config.imageProvider.get(),
+    imageModel: config.imageModel.get(),
+    imageCredentialRef: config.imageCredentialRef.get(),
     ...fallbackPolicy === undefined ? {} : { fallbackPolicy },
     applyToTenantsOnly: config.applyToTenantsOnly.get(),
     ...(gatewayUrl ? { gatewayUrl } : {}),

@@ -1,0 +1,7 @@
+# dsh-experimental-carousel-mcp bundle patch: inserts the carousel MCP plugin into the profile roster
+- insert:
+    - id: carousel-mcp
+      name: '@deepseek-ai/dsh-experimental-carousel-mcp'
+      config:
+        announceToAgent: true
+        enabled: true

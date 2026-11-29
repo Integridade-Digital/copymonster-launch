@@ -49,6 +49,9 @@ const platformRoutingSchema = z.object({
     maxAttempts: z.number().int().positive().default(3),
     timeoutMs: z.number().int().positive().default(30000),
   }).default({ enabled: true, maxAttempts: 3, timeoutMs: 30000 }),
+  imageProvider: z.string().max(256).default(''),
+  imageModel: z.string().max(256).default(''),
+  imageCredentialRef: z.string().max(256).default(''),
 })
 
 /** Read abort state afresh after an awaited provider or opener call. */

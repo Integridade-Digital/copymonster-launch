@@ -94,3 +94,9 @@
           maxAttempts: 3
           timeoutMs: 30000
         applyToTenantsOnly: true
+    # High-conversion Carousel and AI Image Engine MCP bundle
+    - id: carousel-mcp
+      name: '@deepseek-ai/dsh-experimental-carousel-mcp'
+      config:
+        announceToAgent: true
+        enabled: true

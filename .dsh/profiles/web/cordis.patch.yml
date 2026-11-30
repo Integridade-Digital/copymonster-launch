@@ -145,3 +145,13 @@
   name: "@deepseek-ai/dsh-experimental-kiwify-mcp"
   config:
     publicOrigin: https://app.copymonster.co
+- id: carousel-mcp
+  name: "@deepseek-ai/dsh-experimental-carousel-mcp"
+  config:
+    announceToAgent: true
+    enabled: true
+    publicOrigin: https://app.copymonster.co
+- id: image-gen
+  disabled: true
+- id: dsh-image-gen
+  disabled: true

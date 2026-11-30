@@ -446,16 +446,31 @@ export class SessionCommandController {
   private async defaultPositioningMappingId(userId: string, token?: string): Promise<string | undefined> {
     if (token === undefined || token === '') return undefined
     try {
-      const { data, error } = await createUserClient(token)
+      const client = createUserClient(token)
+      const { data, error } = await client
         .from('positioning_mappings')
         .select('id')
         .eq('user_id', userId)
         .eq('is_default', true)
         .eq('status', 'completed')
+        .neq('status', 'archived')
         .limit(1)
       const first = data?.[0]
-      if (error !== null || first === undefined) return undefined
-      return String(first.id)
+      if (error === null && first !== undefined) return String(first.id)
+
+      // Fallback: search for any completed mapping for this user ordered by latest
+      const { data: latest, error: latErr } = await client
+        .from('positioning_mappings')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('status', 'completed')
+        .neq('status', 'archived')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+      const firstLatest = latest?.[0]
+      if (latErr === null && firstLatest !== undefined) return String(firstLatest.id)
+
+      return undefined
     } catch {
       // Same fail-open rule as the guard clause: creation proceeds DNA-free.
       return undefined
@@ -643,13 +658,17 @@ export class SessionCommandController {
       // The prompt path rewrites tenant/user on every turn; the positioning
       // mapping id is session-scoped and must survive the rewrite.
       const previous = sessionTenantMap.get(agent.session)
+      let positioningMappingId = previous?.positioningMappingId
+      if (positioningMappingId === undefined && identity.userId && token) {
+        positioningMappingId = await this.defaultPositioningMappingId(identity.userId, token)
+      }
       sessionTenantMap.set(agent.session, {
         tenantId: identity.tenantId,
         userId: identity.userId,
         ...(token === undefined ? {} : { authToken: token }),
-        ...(previous?.positioningMappingId === undefined
+        ...(positioningMappingId === undefined
           ? {}
-          : { positioningMappingId: previous.positioningMappingId }),
+          : { positioningMappingId }),
       })
     }
     if (hasPromptRequest(agent, request.requestId)) return { accepted: true }

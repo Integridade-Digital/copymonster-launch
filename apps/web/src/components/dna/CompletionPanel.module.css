@@ -113,3 +113,31 @@
   border-color: var(--cm-primary);
   color: var(--cm-primary-foreground);
 }
+
+.closeButton {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  border: none;
+  background: transparent;
+  color: var(--cm-muted-foreground);
+  font-size: 16px;
+  line-height: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.closeButton:hover {
+  background-color: var(--cm-accent);
+  color: var(--cm-foreground);
+}
+
+.card {
+  position: relative;
+}

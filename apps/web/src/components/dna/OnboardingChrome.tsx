@@ -5,7 +5,7 @@ import {
   updatePositioningBlock, useDnaOnboardingState,
 } from './useDnaOnboardingState'
 import { useDnaSessionTracker, type DnaUseEventWindow, type DnaUseSession } from './useDnaSessionTracker'
-import { clearDnaClaim, dnaClaim } from './installDnaOnboarding'
+import { clearDnaClaim, dnaClaim, writeClaim } from './installDnaOnboarding'
 import { CompletionPanel } from './CompletionPanel'
 import { ExportDocumentModal } from './ExportDocumentModal'
 import './dna.css'
@@ -43,6 +43,7 @@ function browserVoiceText(texts: Record<'pt' | 'en' | 'es', string>): string {
 
 export interface OnboardingChromeProps {
   readonly sessionId?: string
+  readonly isDnaPreset?: boolean
   readonly useSession?: DnaUseSession
   readonly useDnaEventWindow?: DnaUseEventWindow
   readonly send?: (text: string) => void
@@ -56,12 +57,19 @@ export interface OnboardingChromeProps {
  * @param props - the session-scoped slot kit plus the injected send callback; renders nothing for an unclaimed session.
  */
 export function OnboardingChrome(props: OnboardingChromeProps) {
-  const { sessionId, useSession, useDnaEventWindow, send, startSession } = props
-  // The interview is active exactly when this seat belongs to the claimed
-  // onboarding session; the entry modal opens the chat rather than a route.
+  const { sessionId, isDnaPreset, useSession, useDnaEventWindow, send, startSession } = props
+  // The interview is active when this seat belongs to the claimed onboarding session
+  // or when running the brand-positioning-monster preset directly.
   const claimed = dnaClaim()
-  const isClaimedSession = sessionId !== undefined && sessionId === claimed
+  const isClaimedSession = sessionId !== undefined && (sessionId === claimed || isDnaPreset === true)
   const active = useSession !== undefined && isClaimedSession
+
+  // Automatically sync claimed session when the session is running the DNA preset
+  useEffect(() => {
+    if (isDnaPreset && sessionId && claimed !== sessionId) {
+      writeClaim(sessionId)
+    }
+  }, [isDnaPreset, sessionId, claimed])
 
   // A refine visit stages its target once; the chrome consumes and clears it.
   const [refineId] = useState(() => {
@@ -83,6 +91,7 @@ export function OnboardingChrome(props: OnboardingChromeProps) {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [showCompletionManual, setShowCompletionManual] = useState(false)
 
   const kickoffSent = useRef(false)
   useEffect(() => {
@@ -168,7 +177,15 @@ export function OnboardingChrome(props: OnboardingChromeProps) {
   }
   if (!isClaimedSession) return null
 
-  const isInterviewComplete = mapping.status === 'completed' || mapping.block_12_promises !== null
+  const isInterviewComplete =
+    mapping.status === 'completed' ||
+    Boolean(mapping.block_12_promises) ||
+    replay.nextAnswerBlock >= 13 ||
+    replay.answeredBlocks.some(b => b.block === 12)
+
+  const showCompletion =
+    showCompletionManual ||
+    (isInterviewComplete && (refineId === undefined || savedHere.current))
   const currentBlock = replay.answeredBlock ?? Math.min(replay.nextAnswerBlock, 12)
   const blockMeta = dnaBlock(currentBlock)
   const canSkip = !isInterviewComplete && replay.answeredBlock === null
@@ -190,12 +207,22 @@ export function OnboardingChrome(props: OnboardingChromeProps) {
         )}
       {saving && <span className="cm-dna-hint">{t('onboarding.dna.saving')}</span>}
       {saveError && <span className="cm-dna-hint cm-dna-hint--error">{t('onboarding.dna.saveError')}</span>}
-      {!isInterviewComplete && canSkip && (
-        <button type="button" className="cm-dna-skip" onClick={skip}>
-          {t('onboarding.dna.skip')}
+      <div className="cm-dna-controls">
+        {!isInterviewComplete && canSkip && (
+          <button type="button" className="cm-dna-skip" onClick={skip}>
+            {t('onboarding.dna.skip')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="cm-dna-save-trigger"
+          onClick={() => { setShowCompletionManual(true) }}
+          title="Salvar ou finalizar o DNA da marca"
+        >
+          {mapping.status === 'completed' ? 'Ver DNA' : 'Salvar DNA'}
         </button>
-      )}
-      {isInterviewComplete && (refineId === undefined || savedHere.current) && !exportOpen && (
+      </div>
+      {showCompletion && !exportOpen && (
         <CompletionPanel
           mapping={mapping}
           detectedProductName={replay.detectedProductName}
@@ -213,9 +240,10 @@ export function OnboardingChrome(props: OnboardingChromeProps) {
             clearDnaClaim()
             startSession?.()
           }}
+          onClose={() => { setShowCompletionManual(false) }}
         />
       )}
-      {isInterviewComplete && (refineId === undefined || savedHere.current) && exportOpen && (
+      {showCompletion && exportOpen && (
         <ExportDocumentModal mapping={mapping} onClose={() => { setExportOpen(false) }} />
       )}
     </div>

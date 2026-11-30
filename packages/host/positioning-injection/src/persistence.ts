@@ -37,3 +37,48 @@ export async function fetchPositioningMapping(
     return undefined
   }
 }
+
+/**
+ * Fetch the user's default or latest completed positioning mapping.
+ * @param token - bearer token of the session's user.
+ * @returns the mapping row, or undefined when absent or unreadable.
+ */
+export async function fetchDefaultPositioningMapping(
+  token?: string,
+): Promise<PositioningMappingRow | undefined> {
+  if (token === undefined || token === '') return undefined
+  try {
+    const client = createUserClient(token)
+    // 1. Try default completed mapping
+    const { data: defData } = await client
+      .from('positioning_mappings')
+      .select('*')
+      .eq('is_default', true)
+      .eq('status', 'completed')
+      .neq('status', 'archived')
+      .limit(1)
+
+    if (defData && defData.length > 0 && defData[0]) {
+      return defData[0] as PositioningMappingRow
+    }
+
+    // 2. Fallback to latest completed mapping
+    const { data: latData } = await client
+      .from('positioning_mappings')
+      .select('*')
+      .eq('status', 'completed')
+      .neq('status', 'archived')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+
+    if (latData && latData.length > 0 && latData[0]) {
+      return latData[0] as PositioningMappingRow
+    }
+
+    return undefined
+  } catch (error) {
+    console.error('positioning-injection: fetchDefaultPositioningMapping threw:',
+      error instanceof Error ? error.message : String(error))
+    return undefined
+  }
+}

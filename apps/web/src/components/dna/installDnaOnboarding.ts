@@ -29,7 +29,7 @@ let claimedSessionId = readClaim()
 
 export function dnaClaim(): string | undefined { return claimedSessionId }
 
-function writeClaim(sessionId: string): void {
+export function writeClaim(sessionId: string): void {
   try {
     localStorage.setItem(CLAIM_KEY, sessionId)
   } catch {
@@ -75,7 +75,12 @@ interface DnaBridgeScope {
   readonly sessions: {
     readonly list: {
       getSnapshot(): {
-        readonly byId: Record<string, { readonly blank: boolean; readonly retainedBy?: { readonly mainView?: number } }>
+        readonly byId: Record<string, {
+          readonly blank: boolean
+          readonly origin?: string
+          readonly retainedBy?: { readonly mainView?: number }
+          readonly projectionValues?: { readonly agentPreset?: string }
+        }>
       }
       subscribe(listener: () => void): () => void
     }
@@ -99,6 +104,7 @@ interface DnaBridgeScope {
 
 /** Inject face the chrome consumes: the event window as a bound hook plus the send callback. */
 export interface OnboardingChromeInjected {
+  readonly isDnaPreset?: boolean
   readonly hooks: { readonly dnaEventWindow: DnaEventWindowSource }
   readonly send: (text: string) => void
   readonly startSession?: () => void
@@ -119,7 +125,10 @@ export function installDnaOnboarding(ctx: DnaClientContext): void {
     const chromeInjected = (sessionId: string | undefined): OnboardingChromeInjected => {
       const binding = sessionId === undefined ? undefined : scope.sessions.binding(sessionId)
       const session = binding === undefined ? undefined : binding.session
+      const summary = sessionId === undefined ? undefined : scope.sessions.list.getSnapshot().byId[sessionId]
+      const isDnaPreset = summary?.projectionValues?.agentPreset === DNA_ONBOARDING_PRESET
       return {
+        isDnaPreset,
         hooks: binding === undefined
           ? { dnaEventWindow: { getSnapshot: () => ({ entries: [] }), subscribe: () => () => {} } }
           : { dnaEventWindow: binding.eventSource },
@@ -166,11 +175,19 @@ export function installDnaOnboarding(ctx: DnaClientContext): void {
         scope.uiWorkspace.openSession(claimed)
         return
       }
+      // Check if any existing session is already running the DNA preset
+      const existingDna = Object.entries(byId)
+        .find(([, summary]) => summary.projectionValues?.agentPreset === DNA_ONBOARDING_PRESET)
+      if (existingDna !== undefined) {
+        applied = true
+        writeClaim(existingDna[0])
+        scope.uiWorkspace.openSession(existingDna[0])
+        return
+      }
+
       const blank = Object.entries(byId)
-        .find(([, summary]) => summary.blank && (summary.retainedBy?.mainView ?? 0) > 0)
+        .find(([, summary]) => summary.blank && summary.origin !== 'subagent')
       if (blank === undefined) {
-        // A restart (create/refine) can run with no blank session left; ask the
-        // workspace for one and claim it when it lands in the list.
         if (!nudgedForSession) {
           nudgedForSession = true
           ensureWorkspace()
@@ -209,10 +226,16 @@ export function installDnaOnboarding(ctx: DnaClientContext): void {
       void listMyPositioningMappings()
         .then((rows) => {
           if (rows.some(row => row.status === 'completed')) {
-            // A completed mapping means no forced onboarding; drop any stale
-            // claim so the interview chrome stays dormant.
-            clearDnaClaim()
-            return
+            const forceNew = (() => {
+              try { return sessionStorage.getItem('cm-dna-force-new') === 'true' } catch { return false }
+            })()
+            const refineId = (() => {
+              try { return sessionStorage.getItem('cm-dna-refine') } catch { return null }
+            })()
+            if (!forceNew && !refineId) {
+              clearDnaClaim()
+              return
+            }
           }
           begin(false)
         })

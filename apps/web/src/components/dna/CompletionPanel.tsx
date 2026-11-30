@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { t } from '../../locales'
-import { finalizePositioningMapping, type PositioningMapping } from './useDnaOnboardingState'
+import { finalizePositioningMapping, updatePositioningBlock, type PositioningMapping } from './useDnaOnboardingState'
 import css from './CompletionPanel.module.css'
 
 export interface CompletionPanelProps {
@@ -9,6 +9,7 @@ export interface CompletionPanelProps {
   readonly onFinalized?: ((updated: PositioningMapping) => void) | undefined
   readonly onView: () => void
   readonly onStart: () => void
+  readonly onClose?: () => void
 }
 
 export function CompletionPanel({
@@ -17,6 +18,7 @@ export function CompletionPanel({
   onFinalized,
   onView,
   onStart,
+  onClose,
 }: CompletionPanelProps) {
   const isAlreadyCompleted = mapping.status === 'completed'
   const [phase, setPhase] = useState<'name' | 'actions'>(isAlreadyCompleted ? 'actions' : 'name')
@@ -45,6 +47,12 @@ export function CompletionPanel({
     setSaving(true)
     setError(null)
     try {
+      if (!mapping.block_12_promises || mapping.block_12_promises.trim() === '') {
+        const fallbackPromises = detectedProductName
+          ? `Garantias e compromissos de entrega para ${detectedProductName}.`
+          : 'Garantias de qualidade e compromissos da marca.'
+        await updatePositioningBlock(mapping.id, 12, fallbackPromises)
+      }
       const updated = await finalizePositioningMapping(
         mapping.id,
         trimmed,
@@ -62,6 +70,17 @@ export function CompletionPanel({
   return (
     <div className={css.overlay} role="dialog" aria-modal="true">
       <div className={css.card}>
+        {onClose && (
+          <button
+            type="button"
+            className={css.closeButton}
+            onClick={onClose}
+            aria-label="Fechar"
+            title="Fechar"
+          >
+            ✕
+          </button>
+        )}
         <h2 className={css.title}>{t('onboarding.dna.completionTitle')}</h2>
         <p className={css.text}>{t('onboarding.dna.completionSubtitle')}</p>
 

@@ -24,7 +24,7 @@ import type { PromptPresentation } from '@deepseek-ai/dsh-system-prompt'
 import { sessionTenantMap } from '@deepseek-ai/dsh-api-session-controller'
 import type { PositioningMappingRow } from '@deepseek-ai/dsh-supabase-client'
 import { buildPositioningText, POSITIONING_SECTION } from './prompt.ts'
-import { fetchPositioningMapping } from './persistence.ts'
+import { fetchPositioningMapping, fetchDefaultPositioningMapping } from './persistence.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'positioning-injection'
@@ -68,12 +68,24 @@ export function apply(ctx: Context): void {
     const agent = context.scope as { session?: MappedSession } | undefined
     const session = agent?.session
     if (session === undefined) return downstream
-    const meta = sessionTenantMap.get(session)
-    if (meta === undefined || meta.positioningMappingId === undefined) return downstream
+    let meta = sessionTenantMap.get(session)
+    if (meta === undefined) return downstream
+
+    let mappingId = meta.positioningMappingId
+    if (mappingId === undefined && meta.authToken) {
+      const def = await fetchDefaultPositioningMapping(meta.authToken)
+      if (def !== undefined) {
+        mappingId = def.id
+        meta = { ...meta, positioningMappingId: def.id }
+        sessionTenantMap.set(session, meta)
+      }
+    }
+    if (mappingId === undefined) return downstream
+
     const cached = cache.get(session)
-    const mapping = cached !== undefined && cached.mappingId === meta.positioningMappingId
+    const mapping = cached !== undefined && cached.mappingId === mappingId
       ? cached.mapping
-      : await loadAndCache(session, meta.positioningMappingId, meta.authToken)
+      : await loadAndCache(session, mappingId, meta.authToken)
     if (mapping === undefined || mapping.status !== 'completed') return downstream
     return {
       ...downstream,

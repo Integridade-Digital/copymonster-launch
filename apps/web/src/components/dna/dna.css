@@ -45,6 +45,29 @@
   color: var(--cm-primary);
 }
 
+.cm-dna-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-dna-save-trigger {
+  border: 1px solid var(--cm-primary);
+  background: var(--cm-primary);
+  color: var(--cm-primary-foreground);
+  border-radius: var(--cm-radius-sm);
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+
+.cm-dna-save-trigger:hover {
+  opacity: 0.9;
+}
+
 .cm-dna-overlay {
   position: fixed;
   inset: 0;

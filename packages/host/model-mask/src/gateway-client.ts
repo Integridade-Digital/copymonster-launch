@@ -444,6 +444,7 @@ function createBlockEnd(
 
 export interface GenerateImageOptions {
   prompt: string
+  provider?: string
   model?: string
   numSteps?: number
   width?: number
@@ -499,6 +500,7 @@ export async function generateImageGateway(
 
   const payload: Record<string, unknown> = {
     prompt: options.prompt,
+    ...(options.provider ? { provider: options.provider } : {}),
     ...(options.model ? { model: options.model } : {}),
     ...(typeof options.numSteps === 'number' ? { num_steps: options.numSteps } : {}),
     ...(typeof options.width === 'number' ? { width: options.width } : {}),

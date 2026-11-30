@@ -135,6 +135,9 @@ describe('PlatformRoutingCard', () => {
       { op: 'set', path: ['fallbackProvider'], value: '' },
       { op: 'set', path: ['fallbackModel'], value: '' },
       { op: 'set', path: ['fallbackPolicy', 'enabled'], value: true },
+      { op: 'set', path: ['imageProvider'], value: '' },
+      { op: 'set', path: ['imageModel'], value: '' },
+      { op: 'set', path: ['imageCredentialRef'], value: '' },
     ], 2)
   })
 
@@ -162,6 +165,9 @@ describe('PlatformRoutingCard', () => {
       { op: 'set', path: ['fallbackProvider'], value: 'openrouter' },
       { op: 'set', path: ['fallbackModel'], value: 'openrouter/free' },
       { op: 'set', path: ['fallbackPolicy', 'enabled'], value: true },
+      { op: 'set', path: ['imageProvider'], value: '' },
+      { op: 'set', path: ['imageModel'], value: '' },
+      { op: 'set', path: ['imageCredentialRef'], value: '' },
     ], 2)
     await screen.findByText(en.routingSaved)
   })
@@ -213,6 +219,9 @@ describe('PlatformRoutingCard', () => {
       { op: 'set', path: ['fallbackProvider'], value: '' },
       { op: 'set', path: ['fallbackModel'], value: '' },
       { op: 'set', path: ['fallbackPolicy', 'enabled'], value: false },
+      { op: 'set', path: ['imageProvider'], value: '' },
+      { op: 'set', path: ['imageModel'], value: '' },
+      { op: 'set', path: ['imageCredentialRef'], value: '' },
     ], 2)
   })
 
@@ -278,6 +287,9 @@ describe('PlatformRoutingCard', () => {
       { op: 'set', path: ['fallbackProvider'], value: '' },
       { op: 'set', path: ['fallbackModel'], value: '' },
       { op: 'set', path: ['fallbackPolicy', 'enabled'], value: false },
+      { op: 'set', path: ['imageProvider'], value: '' },
+      { op: 'set', path: ['imageModel'], value: '' },
+      { op: 'set', path: ['imageCredentialRef'], value: '' },
     ], 2)
   })
 
@@ -289,5 +301,37 @@ describe('PlatformRoutingCard', () => {
     expect(provider.disabled).toBe(true)
     expect(screen.getByRole('checkbox', { name: en.routingPolicyEnabled })).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: en.routingSave })).toHaveProperty('disabled', true)
+  })
+
+  it('renders registered providers from state.rows and saves selected image route', async () => {
+    const { mutate } = await mount({
+      primaryProvider: 'deepseek-official',
+      primaryModel: 'deepseek-chat',
+    })
+
+    const imageProvider = screen.getByLabelText<HTMLSelectElement>(en.routingImageProvider)
+    expect(imageProvider).toBeTruthy()
+
+    // Select openrouter for image generation
+    fireEvent.change(imageProvider, { target: { value: 'openrouter' } })
+
+    const imageModel = screen.getByLabelText<HTMLSelectElement>(en.routingImageModel)
+    expect(imageModel.value).toBe('black-forest-labs/flux-1-schnell')
+
+    const imageCred = screen.getByLabelText<HTMLSelectElement>(en.routingImageCredentialRef)
+    expect(imageCred.value).toBe('catalog:openrouter')
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.routingSave })) })
+
+    expect(mutate).toHaveBeenCalledWith('model-mask', [
+      { op: 'set', path: ['primaryProvider'], value: 'deepseek-official' },
+      { op: 'set', path: ['primaryModel'], value: 'deepseek-chat' },
+      { op: 'set', path: ['fallbackProvider'], value: '' },
+      { op: 'set', path: ['fallbackModel'], value: '' },
+      { op: 'set', path: ['fallbackPolicy', 'enabled'], value: true },
+      { op: 'set', path: ['imageProvider'], value: 'openrouter' },
+      { op: 'set', path: ['imageModel'], value: 'black-forest-labs/flux-1-schnell' },
+      { op: 'set', path: ['imageCredentialRef'], value: 'catalog:openrouter' },
+    ], 2)
   })
 })

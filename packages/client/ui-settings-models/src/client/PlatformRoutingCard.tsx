@@ -76,6 +76,31 @@ interface RoutingDraft {
 /** Value of a pair selector that clears the route. */
 const AUTOMATIC = ''
 
+const KNOWN_IMAGE_MODELS: Record<string, Array<{ id: string; name: string }>> = {
+  openrouter: [
+    { id: 'black-forest-labs/flux-1-schnell', name: 'Flux 1 Schnell (Ultra Fast - Black Forest Labs)' },
+    { id: 'black-forest-labs/flux-1-dev', name: 'Flux 1 Dev (High Quality - Black Forest Labs)' },
+    { id: 'stabilityai/stable-diffusion-3-medium', name: 'Stable Diffusion 3 Medium (Stability AI)' },
+    { id: 'recraft/recraft-20b', name: 'Recraft 20B (Vector & Design - Recraft)' },
+  ],
+  'fal.ai': [
+    { id: 'fal-ai/flux/schnell', name: 'Flux Schnell (Ultra Fast)' },
+    { id: 'fal-ai/flux/dev', name: 'Flux Dev (High Quality)' },
+    { id: 'fal-ai/flux-pro/v1.1', name: 'Flux 1.1 Pro (Professional)' },
+    { id: 'fal-ai/recraft-v3', name: 'Recraft v3 (Vector & Design)' },
+  ],
+  fal: [
+    { id: 'fal-ai/flux/schnell', name: 'Flux Schnell (Ultra Fast)' },
+    { id: 'fal-ai/flux/dev', name: 'Flux Dev (High Quality)' },
+    { id: 'fal-ai/flux-pro/v1.1', name: 'Flux 1.1 Pro (Professional)' },
+    { id: 'fal-ai/recraft-v3', name: 'Recraft v3 (Vector & Design)' },
+  ],
+  openai: [
+    { id: 'dall-e-3', name: 'DALL-E 3 (High Quality)' },
+    { id: 'dall-e-2', name: 'DALL-E 2 (Fast)' },
+  ],
+}
+
 /** Derive the editable draft from the stored namespace value. */
 function draftOf(stored: MaskSettingsConfig): RoutingDraft {
   return {
@@ -147,6 +172,12 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
   // Saving the current selection also publishes it to tenants after an upgrade.
   const saveDisabled = isSaving || !canEdit || incomplete
 
+  // Providers configured or available in Settings > Models
+  const registeredRows = useMemo(() => state.rows ?? [], [state.rows])
+  const configuredProviders = useMemo(() => {
+    return registeredRows.filter(r => r.configured || r.credential?.configured || r.entry.active)
+  }, [registeredRows])
+
   const updateRoute = useCallback((which: 'primary' | 'fallback', patch: Partial<RouteDraft>): void => {
     setStatusMessage(null)
     setDraft((current) => {
@@ -157,6 +188,65 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
       return { ...current, [which]: route }
     })
   }, [])
+
+  const handleImageProviderChange = useCallback((prov: string): void => {
+    setStatusMessage(null)
+    let defaultModel = AUTOMATIC
+    let credRef = AUTOMATIC
+
+    if (prov === 'openrouter') {
+      defaultModel = 'black-forest-labs/flux-1-schnell'
+      credRef = 'catalog:openrouter'
+    } else if (prov === 'fal.ai' || prov === 'fal') {
+      defaultModel = 'fal-ai/flux/schnell'
+      credRef = ''
+    } else if (prov === 'openai') {
+      defaultModel = 'dall-e-3'
+      credRef = 'catalog:openai'
+    } else if (prov) {
+      credRef = `catalog:${prov}`
+      const matchedCatalog = providers.find(p => p.id === prov)
+      if (matchedCatalog && matchedCatalog.models.length > 0) {
+        defaultModel = matchedCatalog.models[0]?.id ?? AUTOMATIC
+      }
+    }
+
+    setDraft(c => ({
+      ...c,
+      image: { provider: prov, model: defaultModel },
+      imageCredentialRef: credRef,
+    }))
+  }, [providers])
+
+  const renderImageModelOptions = useCallback((prov: string, currentModel: string): ReactNode[] => {
+    if (!prov) return []
+    const known = KNOWN_IMAGE_MODELS[prov] ?? []
+    const catalogEntry = providers.find(p => p.id === prov)
+    const catalogModels = catalogEntry?.models ?? []
+
+    const seen = new Set<string>()
+    const options: ReactNode[] = []
+
+    for (const m of known) {
+      seen.add(m.id)
+      options.push(<option key={m.id} value={m.id}>{m.name}</option>)
+    }
+
+    for (const m of catalogModels) {
+      if (!seen.has(m.id)) {
+        seen.add(m.id)
+        options.push(<option key={m.id} value={m.id}>{m.name || m.id}</option>)
+      }
+    }
+
+    if (currentModel && !seen.has(currentModel) && currentModel !== '__custom__') {
+      options.push(<option key={currentModel} value={currentModel}>{currentModel}</option>)
+    }
+
+    options.push(<option key="__custom__" value="__custom__">{t('routingImageCustomOption')}</option>)
+
+    return options
+  }, [providers, t])
 
   const save = useCallback(async (): Promise<void> => {
     setIsSaving(true)
@@ -298,18 +388,37 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
               className={`${styles.select} ${styles.selectInput}`}
               value={draft.image.provider}
               disabled={!canEdit}
-              onChange={(e) => {
-                setStatusMessage(null)
-                const prov = e.target.value
-                setDraft(c => ({
-                  ...c,
-                  image: { provider: prov, model: prov === 'fal.ai' ? 'fal-ai/flux/schnell' : (prov === 'openrouter' ? 'black-forest-labs/flux-1-schnell' : AUTOMATIC) }
-                }))
-              }}
+              onChange={e => handleImageProviderChange(e.target.value)}
             >
               <option value="">{t('routingAutomatic')}</option>
-              <option value="fal.ai">Fal.ai (Flux Schnell / Dev)</option>
-              <option value="openrouter">OpenRouter (Flux 1)</option>
+              {configuredProviders.length > 0 && (
+                <optgroup label={t('routingImageFromSettings')}>
+                  {configuredProviders.map(r => (
+                    <option key={`row-${r.entry.provider}`} value={r.entry.provider}>
+                      {r.entry.displayName || r.entry.provider} {r.apiKeyEnv ? `(${r.apiKeyEnv})` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Dedicated / External Providers">
+                {!configuredProviders.some(r => r.entry.provider === 'openrouter') && (
+                  <option value="openrouter">OpenRouter (Flux 1 / SD3 / Recraft)</option>
+                )}
+                {!configuredProviders.some(r => r.entry.provider === 'fal.ai' || r.entry.provider === 'fal') && (
+                  <option value="fal.ai">Fal.ai (Flux Schnell / Dev)</option>
+                )}
+                {!configuredProviders.some(r => r.entry.provider === 'openai') && (
+                  <option value="openai">OpenAI (DALL-E 3)</option>
+                )}
+              </optgroup>
+              {draft.image.provider !== AUTOMATIC
+                && !configuredProviders.some(r => r.entry.provider === draft.image.provider)
+                && draft.image.provider !== 'openrouter'
+                && draft.image.provider !== 'fal.ai'
+                && draft.image.provider !== 'fal'
+                && draft.image.provider !== 'openai' && (
+                <option value={draft.image.provider}>{draft.image.provider}</option>
+              )}
             </select>
           </div>
           <div className={styles.field}>
@@ -317,28 +426,40 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
             <select
               id="routing-image-model"
               className={`${styles.select} ${styles.selectInput}`}
-              value={draft.image.model}
+              value={draft.image.model === '' ? '' : (
+                renderImageModelOptions(draft.image.provider, draft.image.model).some(opt => (opt as any)?.props?.value === draft.image.model)
+                  ? draft.image.model
+                  : '__custom__'
+              )}
               disabled={!canEdit || draft.image.provider === AUTOMATIC}
               onChange={(e) => {
                 setStatusMessage(null)
-                setDraft(c => ({ ...c, image: { ...c.image, model: e.target.value } }))
+                const val = e.target.value
+                if (val === '__custom__') {
+                  setDraft(c => ({ ...c, image: { ...c.image, model: '' } }))
+                } else {
+                  setDraft(c => ({ ...c, image: { ...c.image, model: val } }))
+                }
               }}
             >
               <option value="">{t('routingAutomaticModel')}</option>
-              {draft.image.provider === 'fal.ai' && (
-                <>
-                  <option value="fal-ai/flux/schnell">fal-ai/flux/schnell (Ultra fast)</option>
-                  <option value="fal-ai/flux/dev">fal-ai/flux/dev (High fidelity)</option>
-                  <option value="fal-ai/flux-pro/v1.1">fal-ai/flux-pro/v1.1 (Pro)</option>
-                </>
-              )}
-              {draft.image.provider === 'openrouter' && (
-                <>
-                  <option value="black-forest-labs/flux-1-schnell">black-forest-labs/flux-1-schnell</option>
-                  <option value="black-forest-labs/flux-1-dev">black-forest-labs/flux-1-dev</option>
-                </>
-              )}
+              {renderImageModelOptions(draft.image.provider, draft.image.model)}
             </select>
+            {draft.image.provider !== AUTOMATIC && (
+              <input
+                type="text"
+                aria-label={t('routingImageCustomModel')}
+                className={`${styles.select} ${styles.selectInput}`}
+                style={{ marginTop: '6px' }}
+                placeholder={t('routingImageCustomModel')}
+                value={draft.image.model}
+                disabled={!canEdit}
+                onChange={(e) => {
+                  setStatusMessage(null)
+                  setDraft(c => ({ ...c, image: { ...c.image, model: e.target.value } }))
+                }}
+              />
+            )}
           </div>
         </div>
         <div className={styles.field} style={{ marginTop: '0.75rem' }}>
@@ -353,8 +474,20 @@ export function PlatformRoutingCard(props: PlatformRoutingCardProps): ReactNode 
               setDraft(c => ({ ...c, imageCredentialRef: e.target.value }))
             }}
           >
+            {draft.image.provider && (
+              <option value={`catalog:${draft.image.provider}`}>
+                {(() => {
+                  const matched = registeredRows.find(r => r.entry.provider === draft.image.provider)
+                  const name = matched?.entry.displayName || draft.image.provider
+                  const env = matched?.apiKeyEnv || `${draft.image.provider.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`
+                  return t('routingImageCredConfigured').replace('{provider}', `${name} - ${env}`)
+                })()}
+              </option>
+            )}
             <option value="">{t('routingImageCredEnv')}</option>
-            <option value="catalog:openrouter">{t('routingImageCredCatalog')}</option>
+            {draft.imageCredentialRef && draft.imageCredentialRef !== '' && draft.imageCredentialRef !== `catalog:${draft.image.provider}` && (
+              <option value={draft.imageCredentialRef}>{draft.imageCredentialRef}</option>
+            )}
           </select>
         </div>
       </div>

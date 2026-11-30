@@ -190,6 +190,10 @@ export const en = {
   routingImageCredentialRef: 'Credential source',
   routingImageCredEnv: 'Environment API Key (FAL_KEY / OPENROUTER_API_KEY)',
   routingImageCredCatalog: 'Use OpenRouter catalog key',
+  routingImageCredConfigured: 'Use API key configured in Settings > Models ({provider})',
+  routingImageCustomModel: 'Custom model ID…',
+  routingImageCustomOption: 'Custom model…',
+  routingImageFromSettings: 'Settings > Models',
 }
 
 /** The settings.models namespace key union. */
@@ -385,6 +389,10 @@ export const zh: { [Key in keyof typeof en]: string } = {
   routingImageCredentialRef: '凭据来源',
   routingImageCredEnv: '环境变量 API 密钥 (FAL_KEY / OPENROUTER_API_KEY)',
   routingImageCredCatalog: '使用 OpenRouter 目录密钥',
+  routingImageCredConfigured: '使用在设置 > 模型中配置的 API 密钥 ({provider})',
+  routingImageCustomModel: '自定义模型 ID…',
+  routingImageCustomOption: '自定义模型…',
+  routingImageFromSettings: '设置 > 模型',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -577,6 +585,10 @@ export const ja = {
   'routingImageCredentialRef': '認証情報の参照元',
   'routingImageCredEnv': '環境変数 API キー (FAL_KEY / OPENROUTER_API_KEY)',
   'routingImageCredCatalog': 'OpenRouter カタログキーを使用',
+  routingImageCredConfigured: '設定 > モデルで設定された API キーを使用 ({provider})',
+  routingImageCustomModel: 'カスタムモデル ID…',
+  routingImageCustomOption: 'カスタムモデル…',
+  routingImageFromSettings: '設定 > モデル',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -769,6 +781,10 @@ export const es = {
   routingImageCredentialRef: 'Fuente de credencial',
   routingImageCredEnv: 'Clave API de variable de entorno (FAL_KEY / OPENROUTER_API_KEY)',
   routingImageCredCatalog: 'Usar clave del catálogo de OpenRouter',
+  routingImageCredConfigured: 'Usar clave API configurada en Ajustes > Modelos ({provider})',
+  routingImageCustomModel: 'ID de modelo personalizado…',
+  routingImageCustomOption: 'Modelo personalizado…',
+  routingImageFromSettings: 'Ajustes > Modelos',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -961,6 +977,10 @@ export const fr = {
   routingImageCredentialRef: "Source d'identification",
   routingImageCredEnv: "Clé API d'environnement (FAL_KEY / OPENROUTER_API_KEY)",
   routingImageCredCatalog: "Utiliser la clé du catalogue OpenRouter",
+  routingImageCredConfigured: "Utiliser la clé API configurée dans Paramètres > Modèles ({provider})",
+  routingImageCustomModel: "ID de modèle personnalisé…",
+  routingImageCustomOption: "Modèle personnalisé…",
+  routingImageFromSettings: "Paramètres > Modèles",
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1153,6 +1173,10 @@ export const de = {
   routingImageCredentialRef: 'Anmeldeinformationsquelle',
   routingImageCredEnv: 'Umgebungs-API-Schlüssel (FAL_KEY / OPENROUTER_API_KEY)',
   routingImageCredCatalog: 'OpenRouter-Katalogschlüssel verwenden',
+  routingImageCredConfigured: 'In Einstellungen > Modelle konfigurierte API-Schlüssel verwenden ({provider})',
+  routingImageCustomModel: 'Benutzerdefinierte Modell-ID…',
+  routingImageCustomOption: 'Benutzerdefiniertes Modell…',
+  routingImageFromSettings: 'Einstellungen > Modelle',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1345,6 +1369,10 @@ export const ru = {
   routingImageCredentialRef: 'Источник учетных данных',
   routingImageCredEnv: 'API-ключ из переменной окружения (FAL_KEY / OPENROUTER_API_KEY)',
   routingImageCredCatalog: 'Использовать ключ каталога OpenRouter',
+  routingImageCredConfigured: 'Использовать API-ключ, настроенный в Настройки > Модели ({provider})',
+  routingImageCustomModel: 'Пользовательский ID модели…',
+  routingImageCustomOption: 'Пользовательская модель…',
+  routingImageFromSettings: 'Настройки > Модели',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1537,4 +1565,8 @@ export const pt = {
   routingImageCredentialRef: 'Fonte de credencial',
   routingImageCredEnv: 'Chave API de variável de ambiente (FAL_KEY / OPENROUTER_API_KEY)',
   routingImageCredCatalog: 'Usar chave do catálogo OpenRouter',
+  routingImageCredConfigured: 'Usar chave API configurada em Configurações > Modelos ({provider})',
+  routingImageCustomModel: 'ID de modelo personalizado…',
+  routingImageCustomOption: 'Modelo personalizado…',
+  routingImageFromSettings: 'Configurações > Modelos',
 } satisfies Record<keyof typeof en, string>

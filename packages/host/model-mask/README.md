@@ -21,6 +21,8 @@ An administrator may pin the primary route and the contingency route from the Ad
 
 An empty pin means the mask follows the live catalog, so a newly added provider in `Settings > Models` takes effect on the next request without any administrator configuration. A pin naming a provider or model the catalog does not advertise is ignored, so a removed provider cannot leave tenants without a route. The chain is rebuilt when the alias policy reloads (`loader/volatile-update`), when settings change (`settings/document-updated`), and when the LLM registry changes (`llm/adapters-updated`).
 
+When the loopback gateway is configured (`gatewayUrl`), the adapter sends only the virtual alias over the wire. The gateway resolves the primary and contingency routes from the platform routing policy, so a tenant turn always executes the provider and model the administrator selected in `Settings > Models`.
+
 Streaming failover rules:
 
 - A route that fails **before** any chunk is emitted, with an eligible transient failure (429, 5xx, timeout, transport, or a rejected key), advances to the next route in the chain.

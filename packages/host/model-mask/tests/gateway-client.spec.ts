@@ -82,7 +82,8 @@ describe('gateway-client configuration resolution', () => {
       process.env.COPYMONSTER_INTERNAL_SESSION_TOKEN = 'env-token-xyz'
 
       const cfg = resolveGatewayConfig({
-        primaryModel: 'custom-model',
+        virtualModel: 'custom-model',
+        primaryModel: 'must-not-be-sent',
       })
       expect(cfg).toEqual({
         gatewayUrl: 'http://127.0.0.1:4010/internal/v1/llm',

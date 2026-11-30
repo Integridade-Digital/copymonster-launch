@@ -36,9 +36,11 @@ export function resolveGatewayConfig(policy?: LlmRoutingPolicy): GatewayClientCo
   if (!gatewayUrl) return undefined
 
   const token = (policy?.internalSessionToken ?? process.env.COPYMONSTER_INTERNAL_SESSION_TOKEN)?.trim()
-  const model = policy?.primaryModel || policy?.virtualModel || 'copy-monster-default'
+  // Only the virtual alias may cross the gateway boundary. The real provider
+  // and model are resolved by the gateway from the Admin's routing policy.
+  const model = policy?.virtualModel?.trim()
 
-  return { gatewayUrl, model, ...(token ? { token } : {}) }
+  return { gatewayUrl, ...(model ? { model } : {}), ...(token ? { token } : {}) }
 }
 
 /**
@@ -549,7 +551,7 @@ export async function generateImageGateway(
 
   return {
     created: json.created ?? Math.floor(Date.now() / 1000),
-    data: (json.data ?? []).map((item) => ({
+    data: (json.data ?? []).map(item => ({
       b64Json: item.b64_json ?? '',
       mimeType: item.mime_type ?? 'image/png',
     })),

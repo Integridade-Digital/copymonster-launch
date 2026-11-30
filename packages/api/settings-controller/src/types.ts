@@ -88,6 +88,7 @@ export interface TenantMetricsView {
   readonly tenantId: string
   readonly subscriptionStatus: string
   readonly plan: TenantPlanDetails | null
+  readonly isUnlimited?: boolean
   readonly trial: {
     readonly trialEndsAt: string | null
     readonly trialUsed: boolean

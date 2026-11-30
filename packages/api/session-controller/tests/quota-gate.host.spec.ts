@@ -279,4 +279,27 @@ describe('deployment-profile administrator bypass', () => {
       code: 'session/quota-exceeded',
     })
   })
+  it('permite que conta ilimitada crie sessao sem bloqueio por cota nem verificacao de quota de servidor', async () => {
+    rpcAnswers({
+      get_my_tenant_metrics: {
+        data: {
+          tenant: {
+            slug: 'funnels',
+            subscription_status: 'active',
+            trial_ends_at: null,
+            is_unlimited: true,
+          },
+        },
+      },
+      check_my_tenant_quota: { data: [{ allowed: false, reason: 'quota_exceeded', remaining_tokens: 0 }] },
+    })
+    const ctx = new Context()
+    ctx.provide('agentDefaultModel', {
+      currentSelection: () => ({ provider: 'deepseek-account', model: 'deepseek-chat' }),
+    } as never)
+    const controller = new SessionCommandController(ctx, agentsDouble() as never)
+    const result = await controller.create({} as never, identity, TOKEN)
+    expect(result.sessionId).toBeDefined()
+    expect(mocks.rpc).not.toHaveBeenCalledWith('check_my_tenant_quota')
+  })
 })

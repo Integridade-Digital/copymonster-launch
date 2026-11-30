@@ -355,19 +355,30 @@ export class SettingsController extends TypertRemoteService {
     const tenant = metrics.tenant
     const planData: TenantPlanDetails | null = metrics.plan === null ? null : { ...metrics.plan }
 
-    const trialEndsAt = tenant.trial_ends_at ? new Date(tenant.trial_ends_at) : null
+    const isUnlimitedTenant = tenant.slug === 'funel' || tenant.slug === 'funnels' || planData?.slug === 'enterprise' || Boolean((tenant as { is_unlimited?: boolean }).is_unlimited)
+    const isUnlimitedTokens = isUnlimitedTenant || (planData?.token_limit_input === -1 || planData?.token_limit_output === -1)
+    const isUnlimitedTime = isUnlimitedTenant
+
+    const trialEndsAt = isUnlimitedTime ? null : (tenant.trial_ends_at ? new Date(tenant.trial_ends_at) : null)
     const now = new Date()
     const daysLeft = trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))) : 0
-    const maxTrialTokens = 1000000
+    const maxTrialTokens = isUnlimitedTokens ? -1 : 1000000
     const trialTokensUsed = Number(tenant.trial_tokens_used ?? 0)
-    const isExpired = tenant.subscription_status === 'trial_expired' || (trialEndsAt !== null && trialEndsAt < now) || trialTokensUsed >= maxTrialTokens
+    const isExpired = !isUnlimitedTime && !isUnlimitedTenant && (
+      tenant.subscription_status === 'trial_expired' ||
+      (trialEndsAt !== null && trialEndsAt < now) ||
+      trialTokensUsed >= maxTrialTokens
+    )
 
-    const totalLimit = (Number(planData?.token_limit_input ?? 0) + Number(planData?.token_limit_output ?? 0)) || 3000000
+    const totalLimit = isUnlimitedTokens
+      ? -1
+      : ((Number(planData?.token_limit_input ?? 0) + Number(planData?.token_limit_output ?? 0)) || 3000000)
 
     return {
       tenantId: tenant.id,
-      subscriptionStatus: tenant.subscription_status || 'trialing',
+      subscriptionStatus: tenant.subscription_status || (isUnlimitedTenant ? 'active' : 'trialing'),
       plan: planData,
+      isUnlimited: isUnlimitedTenant,
       trial: {
         trialEndsAt: tenant.trial_ends_at ?? null,
         trialUsed: Boolean(tenant.trial_used),

@@ -93,6 +93,7 @@ const QUOTA_REFUSAL_MESSAGE_PREFIX: Readonly<Record<TenantQuotaReason, string>> 
 interface LocalTenantState {
   readonly status: string
   readonly trialEndsAt: string | null
+  readonly isUnlimited?: boolean
 }
 
 /** How long one local tenant-state read is reused before asking Supabase again. */
@@ -931,6 +932,8 @@ export class SessionCommandController {
   private async assertSessionCountQuota(identity: UserIdentity, token?: string): Promise<void> {
     if (identity.isAdmin === true) return
     if (await this.profileServesIdentity(token)) return
+    const state = await this.localTenantState(token)
+    if (state?.isUnlimited === true) return
     if (token === undefined || token === '') return
     const limit = await this.maxSessions(token)
     if (limit === undefined) return
@@ -962,6 +965,8 @@ export class SessionCommandController {
     if (identity?.isAdmin === true) return
     if (identity?.tenantId === undefined || identity.tenantId === '') return
     if (await this.profileServesIdentity(token)) return
+    const state = await this.localTenantState(token)
+    if (state?.isUnlimited === true) return
     const mode = this.resolveQuotaGateMode()
     let result: TenantQuotaResult
     try {
@@ -1015,6 +1020,7 @@ export class SessionCommandController {
     if (profile?.currentSelection().provider !== PROFILE_PROVIDER) return false
     const state = await this.localTenantState(token)
     if (state === undefined) return false
+    if (state.isUnlimited === true) return true
     return !LOCAL_INACTIVE_STATUSES.has(state.status)
       && !(state.status === 'trialing' && state.trialEndsAt !== null
         && Date.parse(state.trialEndsAt) < Date.now())
@@ -1039,11 +1045,18 @@ export class SessionCommandController {
       if (error !== null) return undefined
       const tenant = (data as { tenant?: unknown } | null | undefined)?.tenant
       if (typeof tenant !== 'object' || tenant === null) return undefined
-      const record = tenant as { subscription_status?: unknown; trial_ends_at?: unknown }
+      const record = tenant as {
+        subscription_status?: unknown
+        trial_ends_at?: unknown
+        is_unlimited?: unknown
+        slug?: unknown
+      }
       if (typeof record.subscription_status !== 'string') return undefined
+      const isUnlimited = record.is_unlimited === true || record.slug === 'funel' || record.slug === 'funnels'
       const state: LocalTenantState = {
         status: record.subscription_status,
         trialEndsAt: typeof record.trial_ends_at === 'string' ? record.trial_ends_at : null,
+        isUnlimited,
       }
       this.localTenantStates.set(token, { state, expiresAt: now + TENANT_STATE_TTL_MS })
       return state

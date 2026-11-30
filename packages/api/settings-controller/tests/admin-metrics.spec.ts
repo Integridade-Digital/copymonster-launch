@@ -221,6 +221,55 @@ describe('SettingsController - Métricas, Auditoria e Administração (Etapa 3)'
     expect('recordAuditLog' in ctx.settingsController).toBe(false)
   })
 
+
+  it('marca tenant funel ou funnels como ilimitado sem expiracao de tempo nem de tokens', async () => {
+    metricsOverride = {
+      tenant: {
+        id: 'ten_funnels',
+        name: 'Conta Teste Funnels',
+        slug: 'funnels',
+        status: 'active',
+        subscription_status: 'active',
+        plan_id: 'plan_ent',
+        trial_ends_at: null,
+        trial_used: true,
+        trial_tokens_used: 0,
+        current_period_tokens_used: 7420462,
+        created_at: new Date().toISOString(),
+      },
+      plan: {
+        id: 'plan_ent',
+        name: 'Empresarial',
+        slug: 'enterprise',
+        monthly_price_cents: 29900,
+        annual_price_cents: 299000,
+        token_limit_input: -1,
+        token_limit_output: -1,
+        max_workspaces: -1,
+        max_sessions: -1,
+        storage_gb: 100,
+        ai_tier: 'premium',
+      },
+    }
+    const ctx = new Context()
+    ctx.provide('authIdentity', {
+      userId: 'usr_test',
+      tenantId: 'ten_funnels',
+      role: 'owner',
+    })
+    ctx.provide('authToken', 'token-funnels')
+
+    await ctx.plugin(SettingsController)
+
+    const metrics = await ctx.settingsController.getTenantMetrics()
+    expect(metrics.tenantId).toBe('ten_funnels')
+    expect(metrics.isUnlimited).toBe(true)
+    expect(metrics.subscriptionStatus).toBe('active')
+    expect(metrics.trial.isExpired).toBe(false)
+    expect(metrics.trial.trialEndsAt).toBeNull()
+    expect(metrics.usage.totalTokensLimit).toBe(-1)
+  })
+
   it('rejeita chamadas sem autenticação em endpoints administrativos', async () => {
     const ctx = new Context()
 

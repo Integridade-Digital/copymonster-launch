@@ -26,6 +26,7 @@ export interface UsageMetrics {
   readonly tenantId: string
   readonly subscriptionStatus: string
   readonly plan: UsagePlan | null
+  readonly isUnlimited?: boolean
   readonly trial: {
     readonly trialEndsAt: string | null
     readonly trialUsed: boolean
@@ -127,11 +128,14 @@ export function UsageSection(props: UsageSectionProps): ReactNode {
   }
 
   const { metrics } = state
+  const isUnlimitedTenant = metrics.isUnlimited || metrics.plan?.slug === 'enterprise' || metrics.plan?.name === 'Empresarial'
+  const isUnlimitedTokens = isUnlimitedTenant || metrics.usage.totalTokensLimit <= 0
+  const isUnlimitedTime = isUnlimitedTenant
   const trialLimit = metrics.trial.maxTrialTokens
   const trialPercent = trialLimit > 0
     ? Math.min(100, Math.round((metrics.trial.trialTokensUsed / trialLimit) * 100))
     : 0
-  const periodPercent = metrics.usage.totalTokensLimit > 0
+  const periodPercent = (!isUnlimitedTokens && metrics.usage.totalTokensLimit > 0)
     ? Math.min(100, Math.round((metrics.usage.currentPeriodTokensUsed / metrics.usage.totalTokensLimit) * 100))
     : 0
 
@@ -151,9 +155,11 @@ export function UsageSection(props: UsageSectionProps): ReactNode {
         <div className={styles.fact}>
           <dt>{t('usageTrialEnds')}</dt>
           <dd>
-            {metrics.trial.isExpired
-              ? t('usageTrialExpired')
-              : t('usageDaysRemaining').replace('{days}', String(metrics.trial.daysLeft))}
+            {isUnlimitedTime
+              ? t('usageUnlimited')
+              : metrics.trial.isExpired
+                ? t('usageTrialExpired')
+                : t('usageDaysRemaining').replace('{days}', String(metrics.trial.daysLeft))}
           </dd>
         </div>
       </dl>
@@ -162,10 +168,12 @@ export function UsageSection(props: UsageSectionProps): ReactNode {
         <div className={styles.meterHead}>
           <span className={styles.meterLabel}>{t('usageTrialTokens')}</span>
           <span className={styles.meterValue}>
-            {t('usageTokensUsed')
-              .replace('{used}', tokens(metrics.trial.trialTokensUsed))
-              .replace('{limit}', tokens(trialLimit))
-              .replace('{percent}', String(trialPercent))}
+            {isUnlimitedTokens || trialLimit <= 0
+              ? t('usageTokensUnlimited').replace('{used}', tokens(metrics.trial.trialTokensUsed))
+              : t('usageTokensUsed')
+                  .replace('{used}', tokens(metrics.trial.trialTokensUsed))
+                  .replace('{limit}', tokens(trialLimit))
+                  .replace('{percent}', String(trialPercent))}
           </span>
         </div>
         <div
@@ -173,9 +181,9 @@ export function UsageSection(props: UsageSectionProps): ReactNode {
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={trialPercent}
+          aria-valuenow={isUnlimitedTokens || trialLimit <= 0 ? 0 : trialPercent}
         >
-          <div className={styles.fill} style={{ width: `${trialPercent}%` }} />
+          <div className={styles.fill} style={{ width: `${isUnlimitedTokens || trialLimit <= 0 ? 0 : trialPercent}%` }} />
         </div>
         <p className={styles.hint}>{t('usageTrialConsumed')}</p>
       </section>
@@ -184,10 +192,12 @@ export function UsageSection(props: UsageSectionProps): ReactNode {
         <div className={styles.meterHead}>
           <span className={styles.meterLabel}>{t('usagePeriodTokens')}</span>
           <span className={styles.meterValue}>
-            {t('usageTokensUsed')
-              .replace('{used}', tokens(metrics.usage.currentPeriodTokensUsed))
-              .replace('{limit}', tokens(metrics.usage.totalTokensLimit))
-              .replace('{percent}', String(periodPercent))}
+            {isUnlimitedTokens
+              ? t('usageTokensUnlimited').replace('{used}', tokens(metrics.usage.currentPeriodTokensUsed))
+              : t('usageTokensUsed')
+                  .replace('{used}', tokens(metrics.usage.currentPeriodTokensUsed))
+                  .replace('{limit}', tokens(metrics.usage.totalTokensLimit))
+                  .replace('{percent}', String(periodPercent))}
           </span>
         </div>
         <div
@@ -195,9 +205,9 @@ export function UsageSection(props: UsageSectionProps): ReactNode {
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={periodPercent}
+          aria-valuenow={isUnlimitedTokens ? 0 : periodPercent}
         >
-          <div className={styles.fill} style={{ width: `${periodPercent}%` }} />
+          <div className={styles.fill} style={{ width: `${isUnlimitedTokens ? 0 : periodPercent}%` }} />
         </div>
       </section>
     </div>

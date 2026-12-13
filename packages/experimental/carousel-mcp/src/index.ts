@@ -37,8 +37,10 @@ Available tools under mcp__carousel__*:
 3. mcp__carousel__list_templates: Lists available carousel styles (dark_gold, clean_minimal, bold_editorial, creator_vibrant).
 
 CRITICAL OPERATIONAL RULES:
+- When the user requests a carousel, slide presentation, or promotional image, call mcp__carousel__create_full_carousel or mcp__carousel__generate_slide_image IMMEDIATELY, in your first tool call. Do not plan it, do not narrate it, do not defer it: emit the tool call now. A request for a carousel is a request to generate — act, do not think out loud.
+- Do NOT use web_fetch or web_search to research hashtags, trends, or captions before generating. They are never required for carousel generation. If you need hashtags, use ones you already know.
 - Image generation runs through the central CopyMonster gateway, which already holds the provider credential. You do NOT need a FAL_KEY, an OPENROUTER_API_KEY, or any other image key, and you must not ask the user for one or claim that image generation is unavailable.
-- When the user requests carousels, slide presentations for Instagram/LinkedIn, or promotional image generation, ALWAYS use mcp__carousel__create_full_carousel or mcp__carousel__generate_slide_image. Never substitute locally drawn slides or text-only placeholders for a generated image.
+- Never substitute locally drawn slides or text-only placeholders for a generated image.
 - When brand DNA is available, align the carousel design theme, typography tone, and copy with the brand DNA positioning.
 - After generating the slides, you can automatically send them to mcp__zernio__* (or another connected social network tool) to publish or schedule the post.`
 

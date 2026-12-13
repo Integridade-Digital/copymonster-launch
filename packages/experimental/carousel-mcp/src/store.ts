@@ -4,8 +4,8 @@
 
 export interface QuotaCheckResult {
   allowed: boolean
-  remainingTokens?: number
-  reason?: string
+  remainingTokens?: number | undefined
+  reason?: string | undefined
 }
 
 export class CarouselQuotaStore {

@@ -4,9 +4,9 @@
 
 export interface GenerateImageOptions {
   prompt: string
-  provider?: string
-  model?: string
-  aspectRatio?: '4:5' | '1:1' | '16:9'
+  provider?: string | undefined
+  model?: string | undefined
+  aspectRatio?: '4:5' | '1:1' | '16:9' | undefined
 }
 
 export interface GeneratedImageResult {

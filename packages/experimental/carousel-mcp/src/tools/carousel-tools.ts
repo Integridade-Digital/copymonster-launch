@@ -7,7 +7,7 @@ import { CarouselQuotaStore } from '../store.ts'
 export interface ToolContext {
   store: CarouselQuotaStore
   imageAdapter: ImageAdapter
-  tenantId?: string
+  tenantId?: string | undefined
 }
 
 function text(value: string): { type: 'text'; text: string }[] {
@@ -88,7 +88,7 @@ export function createGenerateSlideImageTool(context: ToolContext) {
       },
       render: (_args: unknown, value: { message?: string }) => text(value.message ?? ''),
     },
-    async execute(args: { prompt: string; provider?: string; model?: string; aspectRatio?: string }) {
+    async execute(args: { prompt: string; provider?: string | undefined; model?: string | undefined; aspectRatio?: string | undefined }) {
       const TOKENS_PER_IMAGE = 25000
 
       // 1. Quota check
@@ -185,16 +185,16 @@ export function createFullCarouselTool(context: ToolContext) {
       render: (_args: unknown, value: { message?: string }) => text(value.message ?? ''),
     },
     async execute(args: {
-      theme?: string
-      caption?: string
-      handle?: string
+      theme?: string | undefined
+      caption?: string | undefined
+      handle?: string | undefined
       slides: Array<{
         title: string
-        body?: string
-        type?: string
-        badge?: string
-        backgroundPrompt?: string
-        bullets?: string[]
+        body?: string | undefined
+        type?: string | undefined
+        badge?: string | undefined
+        backgroundPrompt?: string | undefined
+        bullets?: string[] | undefined
       }>
     }) {
       const slidesInput = args.slides || []
@@ -222,8 +222,7 @@ export function createFullCarouselTool(context: ToolContext) {
       }> = []
 
       try {
-        for (let i = 0; i < slidesInput.length; i++) {
-          const raw = slidesInput[i]
+        for (const [i, raw] of slidesInput.entries()) {
           let bgUrl: string | undefined
 
           if (!raw.backgroundPrompt || raw.backgroundPrompt.trim() === '') {

@@ -1,15 +1,15 @@
-import { CAROUSEL_THEMES, type CarouselTheme } from './templates.ts'
+import { CAROUSEL_THEMES, DEFAULT_CAROUSEL_THEME, type CarouselTheme } from './templates.ts'
 
 export interface SlideData {
   index: number
   total: number
   type: 'hook' | 'content' | 'cta'
   title: string
-  body?: string
-  bullets?: string[]
-  badge?: string
-  backgroundImageUrl?: string
-  handle?: string
+  body?: string | undefined
+  bullets?: string[] | undefined
+  badge?: string | undefined
+  backgroundImageUrl?: string | undefined
+  handle?: string | undefined
 }
 
 /**
@@ -48,7 +48,7 @@ function wrapText(text: string, maxCharsPerLine = 32): string[] {
  * Renders a crisp 1080x1350px (4:5) slide SVG with professional styling.
  */
 export function renderSlideSvg(slide: SlideData, themeId = 'dark_gold'): string {
-  const theme: CarouselTheme = CAROUSEL_THEMES[themeId] || CAROUSEL_THEMES['dark_gold']
+  const theme: CarouselTheme = CAROUSEL_THEMES[themeId] ?? DEFAULT_CAROUSEL_THEME
   const width = 1080
   const height = 1350
 

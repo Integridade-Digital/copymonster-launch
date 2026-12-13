@@ -13,18 +13,21 @@ export interface CarouselTheme {
   fontFamily: string
 }
 
+/** The fallback theme used when a requested theme id is unknown. */
+export const DEFAULT_CAROUSEL_THEME: CarouselTheme = {
+  id: 'dark_gold',
+  name: 'CopyMonster Dark Gold (High Conversion)',
+  bgPrimary: '#0B0F19',
+  bgCard: '#161E2E',
+  accentColor: '#E5A93C',
+  textPrimary: '#F9FAFB',
+  textSecondary: '#9CA3AF',
+  fontFamily: 'Inter, system-ui, sans-serif',
+}
+
 export const CAROUSEL_THEMES: Record<string, CarouselTheme> = {
-  'dark_gold': {
-    id: 'dark_gold',
-    name: 'CopyMonster Dark Gold (High Conversion)',
-    bgPrimary: '#0B0F19',
-    bgCard: '#161E2E',
-    accentColor: '#E5A93C',
-    textPrimary: '#F9FAFB',
-    textSecondary: '#9CA3AF',
-    fontFamily: 'Inter, system-ui, sans-serif',
-  },
-  'clean_minimal': {
+  dark_gold: DEFAULT_CAROUSEL_THEME,
+  clean_minimal: {
     id: 'clean_minimal',
     name: 'Clean Minimalist (Tech & B2B)',
     bgPrimary: '#FFFFFF',
@@ -34,7 +37,7 @@ export const CAROUSEL_THEMES: Record<string, CarouselTheme> = {
     textSecondary: '#64748B',
     fontFamily: 'Inter, system-ui, sans-serif',
   },
-  'bold_editorial': {
+  bold_editorial: {
     id: 'bold_editorial',
     name: 'Bold Editorial (High Contrast)',
     bgPrimary: '#000000',
@@ -44,7 +47,7 @@ export const CAROUSEL_THEMES: Record<string, CarouselTheme> = {
     textSecondary: '#A1A1AA',
     fontFamily: 'system-ui, sans-serif',
   },
-  'creator_vibrant': {
+  creator_vibrant: {
     id: 'creator_vibrant',
     name: 'Creator Vibrant (Personal Brand)',
     bgPrimary: '#0F172A',

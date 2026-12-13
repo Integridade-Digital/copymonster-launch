@@ -293,6 +293,9 @@ importers:
       '@deepseek-ai/dsh-experimental-agent-team-profile':
         specifier: file:/root/copymonster-launch/packages/experimental/agent-team-profile
         version: file:packages/experimental/agent-team-profile(@deepseek-ai/cordis@4.0.5(@deepseek-ai/cordis-plugin-include@1.0.10)(@deepseek-ai/cordis-plugin-loader@1.0.6))
+      '@deepseek-ai/dsh-experimental-carousel-mcp':
+        specifier: workspace:*
+        version: link:../../../packages/experimental/carousel-mcp
       '@deepseek-ai/dsh-experimental-kiwify-mcp':
         specifier: workspace:*
         version: link:../../../packages/experimental/kiwify-mcp
@@ -320,9 +323,6 @@ importers:
       dsh-book:
         specifier: ^0.0.1
         version: 0.0.1
-      dsh-image-gen:
-        specifier: ^0.11.2
-        version: 0.11.2(@deepseek-ai/cordis@4.0.5(@deepseek-ai/cordis-plugin-include@1.0.10)(@deepseek-ai/cordis-plugin-loader@1.0.6))(react@18.3.1)
       dsh-plugin-smooth-stream:
         specifier: ^1.6.3
         version: 1.6.3(@deepseek-ai/dsh@0.2.1-rc.3(14876e4d8755dbe3fb58f18bfd277903))
@@ -2861,6 +2861,9 @@ importers:
       '@deepseek-ai/dsh-api-auth-http':
         specifier: workspace:*
         version: link:../../api/auth-http
+      '@deepseek-ai/dsh-experimental-carousel-mcp':
+        specifier: workspace:*
+        version: link:../../experimental/carousel-mcp
       '@deepseek-ai/dsh-host-brand-assets':
         specifier: workspace:*
         version: link:../../host/brand-assets
@@ -25693,18 +25696,6 @@ packages:
   dsh-book@0.0.1:
     resolution: {integrity: sha512-3DSbHeD/RlhbfVBS9VDa9R2+H7uqc40wU6/G5qLyDf1tOXlD7STOLe06FlBLGBhs5MFYrnW4qSzLJndfWUiZmg==}
 
-  dsh-image-gen@0.11.2:
-    resolution: {integrity: sha512-Sy+5Yjr6kukJZhkKYBB0NbyPzlUrPetZOx7a/b6SPQfMbWYW9t2ZowzVncJNIrzg5Lq1VgFGsA4BC+/dEDzv9w==}
-    engines: {node: ^22.19.0 || >=24.0.0}
-    peerDependencies:
-      '@deepseek-ai/cordis': '>=4.0.0 <5'
-      react: '>=18.2.0 <19'
-    peerDependenciesMeta:
-      '@deepseek-ai/cordis':
-        optional: true
-      react:
-        optional: true
-
   dsh-plugin-smooth-stream@1.6.3:
     resolution: {integrity: sha512-YWtT7Wi5iTgaX6PeZHUGkDiwGFSuoe60US07fWcCSa1nYJ/bytCgTxKIGBx4OkurHeiERn2GhBcdXmiVwNwBVw==}
     engines: {dsh: '>=0.2.0-rc.2 <0.3.0-0 || 0.2.1-rc.2 || 0.2.1-rc.5 || 0.2.2-rc.1 || 0.2.2-rc.3'}
@@ -31008,6 +30999,7 @@ snapshots:
       '@deepseek-ai/dsh-agent-preset': link:packages/preset/agent-preset
       '@deepseek-ai/dsh-api-auth-context': link:packages/api/auth-context
       '@deepseek-ai/dsh-api-auth-http': link:packages/api/auth-http
+      '@deepseek-ai/dsh-experimental-carousel-mcp': link:packages/experimental/carousel-mcp
       '@deepseek-ai/dsh-host-brand-assets': link:packages/host/brand-assets
       '@deepseek-ai/dsh-host-copymonster-identity': link:packages/host/copymonster-identity
       '@deepseek-ai/dsh-host-llm-fallback': link:packages/host/llm-fallback
@@ -37927,13 +37919,6 @@ snapshots:
   dotenv@16.6.1: {}
 
   dsh-book@0.0.1: {}
-
-  dsh-image-gen@0.11.2(@deepseek-ai/cordis@4.0.5(@deepseek-ai/cordis-plugin-include@1.0.10)(@deepseek-ai/cordis-plugin-loader@1.0.6))(react@18.3.1):
-    dependencies:
-      '@deepseek-ai/schemastery': link:vendor/schemastery
-    optionalDependencies:
-      '@deepseek-ai/cordis': 4.0.5(@deepseek-ai/cordis-plugin-include@1.0.10)(@deepseek-ai/cordis-plugin-loader@1.0.6)
-      react: 18.3.1
 
   dsh-plugin-smooth-stream@1.6.3(@deepseek-ai/dsh@0.2.1-rc.3(14876e4d8755dbe3fb58f18bfd277903)):
     dependencies:

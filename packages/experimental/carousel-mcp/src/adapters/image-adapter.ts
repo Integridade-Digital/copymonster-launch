@@ -6,7 +6,7 @@ export interface GenerateImageOptions {
   prompt: string
   provider?: string
   model?: string
-  aspectRatio?: "4:5" | "1:1" | "16:9"
+  aspectRatio?: '4:5' | '1:1' | '16:9'
 }
 
 export interface GeneratedImageResult {
@@ -24,16 +24,16 @@ export class ImageAdapter {
   private readonly defaultModel: string
 
   constructor() {
-    this.falKey = process.env.FAL_KEY || process.env.FAL_AI_API_KEY || ""
-    this.openRouterKey = process.env.OPENROUTER_API_KEY || ""
-    this.gatewayUrl = process.env.COPYMONSTER_LLM_GATEWAY_URL || ""
-    this.sessionToken = process.env.COPYMONSTER_INTERNAL_SESSION_TOKEN || process.env.DSH_IMAGE_GEN_OPENAI_COMPAT_KEY || ""
-    this.defaultProvider = process.env.COPYMONSTER_IMAGE_PROVIDER || ""
-    this.defaultModel = process.env.COPYMONSTER_IMAGE_MODEL || ""
+    this.falKey = process.env.FAL_KEY || process.env.FAL_AI_API_KEY || ''
+    this.openRouterKey = process.env.OPENROUTER_API_KEY || ''
+    this.gatewayUrl = process.env.COPYMONSTER_LLM_GATEWAY_URL || ''
+    this.sessionToken = process.env.COPYMONSTER_INTERNAL_SESSION_TOKEN || process.env.DSH_IMAGE_GEN_OPENAI_COMPAT_KEY || ''
+    this.defaultProvider = process.env.COPYMONSTER_IMAGE_PROVIDER || ''
+    this.defaultModel = process.env.COPYMONSTER_IMAGE_MODEL || ''
   }
 
   async generate(options: GenerateImageOptions): Promise<GeneratedImageResult> {
-    const requestedProvider = options.provider || this.defaultProvider || ""
+    const requestedProvider = options.provider || this.defaultProvider || ''
 
     // Gateway handles tenant isolation, metering and centralized credentials
     if (this.gatewayUrl) {
@@ -45,10 +45,10 @@ export class ImageAdapter {
         })
       } catch (err) {
         // Fallback to direct providers if gateway fails and direct keys exist
-        if (requestedProvider === "fal.ai" && this.falKey) {
+        if (requestedProvider === 'fal.ai' && this.falKey) {
           return this.generateFal(options)
         }
-        if ((requestedProvider === "openrouter" || !requestedProvider) && this.openRouterKey) {
+        if ((requestedProvider === 'openrouter' || !requestedProvider) && this.openRouterKey) {
           return this.generateOpenRouter(options)
         }
         if (this.falKey) {
@@ -58,110 +58,98 @@ export class ImageAdapter {
       }
     }
 
-    if (requestedProvider === "fal.ai" || requestedProvider === "fal") {
+    if (requestedProvider === 'fal.ai' || requestedProvider === 'fal') {
       return this.generateFal(options)
-    } else if (requestedProvider === "openrouter" || !requestedProvider) {
+    } else if (requestedProvider === 'openrouter' || !requestedProvider) {
       if (this.openRouterKey) return this.generateOpenRouter(options)
       if (this.falKey) return this.generateFal(options)
     }
 
-    throw new Error(`Unsupported or unconfigured image provider: ${requestedProvider || "default"}`)
+    throw new Error(`Unsupported or unconfigured image provider: ${requestedProvider || 'default'}`)
   }
 
   private async generateGateway(options: GenerateImageOptions): Promise<GeneratedImageResult> {
-    const rawBase = this.gatewayUrl || "http://127.0.0.1:4010"
-    const base = rawBase.replace(/\/+$/, "")
-    const endpoints = [
-      `${base}/internal/v1/images/generations`,
-      `${base}/images/generations`,
-      `${base}/v1/images/generations`,
-    ]
+    // COPYMONSTER_LLM_GATEWAY_URL already carries the /internal/v1/llm API base,
+    // so only the image route is appended. Repeating a prefix yields a 404.
+    const rawBase = this.gatewayUrl || 'http://127.0.0.1:4010'
+    const base = rawBase.replace(/\/+$/, '')
+    const endpoint = `${base}/images/generations`
 
     let model = options.model
-    if (!model || model === "flux-schnell") {
-      if (options.provider === "openrouter") {
-        model = "black-forest-labs/flux-1-schnell"
-      } else if (options.provider === "fal.ai" || options.provider === "fal") {
-        model = "fal-ai/flux/schnell"
+    if (!model || model === 'flux-schnell') {
+      if (options.provider === 'openrouter') {
+        model = 'black-forest-labs/flux-1-schnell'
+      } else if (options.provider === 'fal.ai' || options.provider === 'fal') {
+        model = 'fal-ai/flux/schnell'
       } else {
-        model = "black-forest-labs/flux-1-schnell"
+        model = 'black-forest-labs/flux-1-schnell'
       }
     }
 
     const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
     }
     if (this.sessionToken) {
-      headers["Authorization"] = `Bearer ${this.sessionToken}`
+      headers['Authorization'] = `Bearer ${this.sessionToken}`
     }
 
     const payload = {
       prompt: options.prompt,
       model,
       provider: options.provider,
-      size: options.aspectRatio === "4:5" ? "1024x1280" : "1024x1024",
-      width: options.aspectRatio === "4:5" ? 1024 : 1024,
-      height: options.aspectRatio === "4:5" ? 1280 : 1024,
+      size: options.aspectRatio === '4:5' ? '1024x1280' : '1024x1024',
+      width: 1024,
+      height: options.aspectRatio === '4:5' ? 1280 : 1024,
       num_steps: 4,
     }
 
-    let lastError: Error | undefined
-    for (const endpoint of endpoints) {
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(payload),
-        })
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    })
 
-        if (!response.ok) {
-          if (response.status === 404) continue
-          const err = await response.text()
-          throw new Error(`Gateway image generation failed (${response.status}): ${err}`)
-        }
-
-        const data = await response.json() as {
-          data?: Array<{ url?: string; b64_json?: string; mime_type?: string }>
-          images?: Array<{ url: string }>
-        }
-
-        const firstItem = data.data?.[0]
-        let url = firstItem?.url
-        if (!url && firstItem?.b64_json) {
-          const mime = firstItem.mime_type || "image/png"
-          url = `data:${mime};base64,${firstItem.b64_json}`
-        }
-        if (!url && data.images?.[0]?.url) {
-          url = data.images[0].url
-        }
-
-        if (!url) {
-          throw new Error("Gateway returned response without image URL or base64 payload")
-        }
-
-        return { url, provider: options.provider || "gateway", model: model || "default" }
-      } catch (err: unknown) {
-        lastError = err instanceof Error ? err : new Error(String(err))
-      }
+    if (!response.ok) {
+      const err = await response.text()
+      throw new Error(`Gateway image generation failed (${response.status}): ${err}`)
     }
 
-    throw lastError || new Error("Failed to connect to image gateway")
+    const data = await response.json() as {
+      data?: Array<{ url?: string; b64_json?: string; mime_type?: string }>
+      images?: Array<{ url: string }>
+    }
+
+    const firstItem = data.data?.[0]
+    let url = firstItem?.url
+    if (!url && firstItem?.b64_json) {
+      const mime = firstItem.mime_type || 'image/png'
+      url = `data:${mime};base64,${firstItem.b64_json}`
+    }
+    if (!url && data.images?.[0]?.url) {
+      url = data.images[0].url
+    }
+
+    if (!url) {
+      throw new Error('Gateway returned response without image URL or base64 payload')
+    }
+
+    return { url, provider: options.provider || 'gateway', model: model || 'default' }
   }
 
   private async generateFal(options: GenerateImageOptions): Promise<GeneratedImageResult> {
     if (!this.falKey) {
-      throw new Error("Fal.ai API key is missing. Set FAL_KEY in the environment or Admin Settings.")
+      throw new Error('Fal.ai API key is missing. Set FAL_KEY in the environment or Admin Settings.')
     }
 
-    const model = options.model || "fal-ai/flux/schnell"
+    const model = options.model || 'fal-ai/flux/schnell'
     const endpoint = `https://fal.run/${model}`
 
-    const imageSize = options.aspectRatio === "4:5" ? "portrait_4_3" : "square_hd"
+    const imageSize = options.aspectRatio === '4:5' ? 'portrait_4_3' : 'square_hd'
     const response = await fetch(endpoint, {
-      method: "POST",
+      method: 'POST',
       headers: {
-        "Authorization": `Key ${this.falKey}`,
-        "Content-Type": "application/json",
+        'Authorization': `Key ${this.falKey}`,
+        'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         prompt: options.prompt,
@@ -180,40 +168,40 @@ export class ImageAdapter {
     const data = await response.json() as { images?: Array<{ url: string }> }
     const url = data.images?.[0]?.url
     if (!url) {
-      throw new Error("Fal.ai returned no image URL in payload")
+      throw new Error('Fal.ai returned no image URL in payload')
     }
 
-    return { url, provider: "fal.ai", model }
+    return { url, provider: 'fal.ai', model }
   }
 
   private async generateOpenRouter(options: GenerateImageOptions): Promise<GeneratedImageResult> {
     if (!this.openRouterKey) {
-      throw new Error("OpenRouter API key is missing. Set OPENROUTER_API_KEY in the environment or Admin Settings.")
+      throw new Error('OpenRouter API key is missing. Set OPENROUTER_API_KEY in the environment or Admin Settings.')
     }
 
-    const model = options.model || "black-forest-labs/flux-1-schnell"
+    const model = options.model || 'black-forest-labs/flux-1-schnell'
     const endpoints = [
-      "https://openrouter.ai/api/v1/images",
-      "https://openrouter.ai/api/v1/images/generations",
+      'https://openrouter.ai/api/v1/images',
+      'https://openrouter.ai/api/v1/images/generations',
     ]
 
     let lastError: Error | undefined
     for (const ep of endpoints) {
       try {
         const response = await fetch(ep, {
-          method: "POST",
+          method: 'POST',
           headers: {
-            "Authorization": `Bearer ${this.openRouterKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://copymonster.co",
-            "X-Title": "CopyMonster Carousel Engine",
+            'Authorization': `Bearer ${this.openRouterKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://copymonster.co',
+            'X-Title': 'CopyMonster Carousel Engine',
           },
           body: JSON.stringify({
             model,
             prompt: options.prompt,
-            response_format: "url",
-            aspect_ratio: options.aspectRatio === "4:5" ? "4:5" : "1:1",
-            size: options.aspectRatio === "4:5" ? "1024x1280" : "1024x1024",
+            response_format: 'url',
+            aspect_ratio: options.aspectRatio === '4:5' ? '4:5' : '1:1',
+            size: options.aspectRatio === '4:5' ? '1024x1280' : '1024x1024',
           }),
         })
 
@@ -237,15 +225,15 @@ export class ImageAdapter {
         }
 
         if (!url) {
-          throw new Error("OpenRouter returned no image URL or base64 payload")
+          throw new Error('OpenRouter returned no image URL or base64 payload')
         }
 
-        return { url, provider: "openrouter", model }
+        return { url, provider: 'openrouter', model }
       } catch (err: unknown) {
         lastError = err instanceof Error ? err : new Error(String(err))
       }
     }
 
-    throw lastError || new Error("Failed to connect to OpenRouter image API")
+    throw lastError || new Error('Failed to connect to OpenRouter image API')
   }
 }

@@ -16,6 +16,7 @@ import {
   VIRTUAL_MODEL_NAME,
   VIRTUAL_PROVIDER,
 } from '../src/index.ts'
+import { BlockAssembler } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, RequestMessage, StreamChunk, ToolSchema } from '@deepseek-ai/dsh-llm'
 
 async function drainStream(stream: AsyncIterable<StreamChunk>): Promise<StreamChunk[]> {
@@ -618,5 +619,125 @@ describe('gatewayImageEndpoint and generateImageGateway', () => {
     } finally {
       server.close()
     }
+  })
+})
+
+/** Serve a fixed SSE script through a stubbed `fetch` and collect the chunks. */
+async function streamScript(sse: readonly string[]): Promise<StreamChunk[]> {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const line of sse) controller.enqueue(encoder.encode(line))
+      controller.close()
+    },
+  })
+  const oldFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+  try {
+    return await drainStream(streamGateway(
+      { provider: VIRTUAL_PROVIDER, model: VIRTUAL_MODEL, messages: [{ role: 'user', content: [{ type: 'text', text: 'carrossel' }] }] },
+      { gatewayUrl: 'http://127.0.0.1:4010/internal/v1/llm' },
+    ))
+  } finally {
+    globalThis.fetch = oldFetch
+  }
+}
+
+/** Run the canonical assembler over a chunk list. */
+function assemble(chunks: readonly StreamChunk[]) {
+  const assembler = new BlockAssembler()
+  for (const chunk of chunks) assembler.push(chunk)
+  return { blocks: assembler.blocks(), finish: assembler.finish }
+}
+
+describe('gateway-client tool-call streaming', () => {
+  it('keeps a tool call that follows text as its own executable block', async () => {
+    const chunks = await streamScript([
+      'data: {"choices":[{"index":0,"delta":{"content":"Vou gerar o carrossel."}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_abc","type":"function","function":{"name":"mcp__carousel__create_full_carousel","arguments":""}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"slides\\":"}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"[]}"}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    const { blocks, finish } = assemble(chunks)
+    expect(blocks).toEqual([
+      { type: 'text', text: 'Vou gerar o carrossel.' },
+      { type: 'tool-call', id: 'call_abc', name: 'mcp__carousel__create_full_carousel', arguments: '{"slides":[]}' },
+    ])
+    expect(finish).toEqual({ kind: 'tool-calls' })
+    // The provider id stays stable across every argument fragment.
+    const ids = chunks.flatMap(chunk => chunk.type === 'tool-call-delta' ? [chunk.id] : [])
+    expect(new Set(ids)).toEqual(new Set(['call_abc']))
+  })
+
+  it('keeps a tool call that follows reasoning and supports parallel calls', async () => {
+    const chunks = await streamScript([
+      'data: {"choices":[{"index":0,"delta":{"reasoning_content":"Preciso das ferramentas."}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"zernio_mcp_status","arguments":"{}"}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_2","function":{"name":"mcp__carousel__list_templates","arguments":"{}"}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    const { blocks, finish } = assemble(chunks)
+    expect(blocks).toEqual([
+      { type: 'reasoning', text: 'Preciso das ferramentas.' },
+      { type: 'tool-call', id: 'call_1', name: 'zernio_mcp_status', arguments: '{}' },
+      { type: 'tool-call', id: 'call_2', name: 'mcp__carousel__list_templates', arguments: '{}' },
+    ])
+    expect(finish).toEqual({ kind: 'tool-calls' })
+    const starts = chunks.filter(chunk => chunk.type === 'block-start').map(chunk => chunk.index)
+    expect(starts).toEqual([0, 1, 2])
+  })
+
+  it('reports tool-calls when a provider closes a tool response with stop', async () => {
+    const chunks = await streamScript([
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_x","function":{"name":"mcp__carousel__list_templates","arguments":"{}"}}]}}]}\n\n',
+      'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n',
+      'data: [DONE]\n\n',
+    ])
+    expect(assemble(chunks).finish).toEqual({ kind: 'tool-calls' })
+  })
+
+  it('surfaces tool calls from a non-streaming JSON response', async () => {
+    const oldFetch = globalThis.fetch
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      choices: [{
+        message: {
+          content: null,
+          tool_calls: [{ id: 'call_json', type: 'function', function: { name: 'mcp__carousel__list_templates', arguments: '{}' } }],
+        },
+        finish_reason: 'tool_calls',
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    try {
+      const chunks = await drainStream(streamGateway(
+        { provider: VIRTUAL_PROVIDER, model: VIRTUAL_MODEL, messages: [{ role: 'user', content: [{ type: 'text', text: 'oi' }] }] },
+        { gatewayUrl: 'http://127.0.0.1:4010/internal/v1/llm' },
+      ))
+      const { blocks, finish } = assemble(chunks)
+      expect(blocks).toEqual([{ type: 'tool-call', id: 'call_json', name: 'mcp__carousel__list_templates', arguments: '{}' }])
+      expect(finish).toEqual({ kind: 'tool-calls' })
+    } finally {
+      globalThis.fetch = oldFetch
+    }
+  })
+
+  it('sends a tool-only assistant turn with null content and its tool result', () => {
+    const payload = formatGatewayPayload({
+      provider: VIRTUAL_PROVIDER,
+      model: VIRTUAL_MODEL,
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: 'carrossel' }] },
+        { role: 'assistant', content: [{ type: 'tool-call', id: 'call_1', name: 'mcp__carousel__list_templates', arguments: '{}' }] },
+        { role: 'tool', toolCallId: 'call_1', content: [{ type: 'text', text: 'ok' }] },
+      ] as unknown as RequestMessage[],
+    }) as { messages: Array<Record<string, unknown>> }
+    expect(payload.messages[1]).toMatchObject({
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'mcp__carousel__list_templates', arguments: '{}' } }],
+    })
+    expect(payload.messages[2]).toMatchObject({ role: 'tool', tool_call_id: 'call_1', content: 'ok' })
   })
 })

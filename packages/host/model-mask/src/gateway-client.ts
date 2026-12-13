@@ -154,6 +154,9 @@ export function formatGatewayPayload(options: GenerateOptions, requestedModel?: 
       }
       if (toolCalls.length > 0) {
         formatted.tool_calls = toolCalls
+        // OpenAI-compatible providers expect `null`, not an empty string, for an
+        // assistant turn that only calls tools.
+        if (content === '') formatted.content = null
       }
     }
 
@@ -272,14 +275,43 @@ export async function* streamGateway(
   const contentType = res.headers.get('content-type') ?? ''
   if (contentType.includes('application/json')) {
     const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
+      choices?: Array<{
+        message?: {
+          content?: string | null
+          reasoning_content?: string | null
+          tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>
+        }
+        finish_reason?: string | null
+      }>
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
     }
-    const text = json.choices?.[0]?.message?.content ?? ''
+    const choice = json.choices?.[0]
+    const message = choice?.message
+    let index = 0
+    const reasoning = typeof message?.reasoning_content === 'string' ? message.reasoning_content : ''
+    if (reasoning.length > 0) {
+      yield { type: 'block-start', index, blockType: 'reasoning' }
+      yield { type: 'reasoning-delta', index, text: reasoning }
+      yield { type: 'block-end', index, block: { type: 'reasoning', text: reasoning } }
+      index += 1
+    }
+    const text = typeof message?.content === 'string' ? message.content : ''
     if (text.length > 0) {
-      yield { type: 'block-start', index: 0, blockType: 'text' }
-      yield { type: 'text-delta', index: 0, text }
-      yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+      yield { type: 'block-start', index, blockType: 'text' }
+      yield { type: 'text-delta', index, text }
+      yield { type: 'block-end', index, block: { type: 'text', text } }
+      index += 1
+    }
+    const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : []
+    for (const call of calls) {
+      const name = call.function?.name ?? ''
+      if (name === '') continue
+      const id = ToolCallId(typeof call.id === 'string' && call.id !== '' ? call.id : `call_${index}`)
+      const args = call.function?.arguments ?? ''
+      yield { type: 'block-start', index, blockType: 'tool-call' }
+      yield { type: 'tool-call-delta', index, id, name, argumentsDelta: args }
+      yield { type: 'block-end', index, block: { type: 'tool-call', id, name, arguments: args } }
+      index += 1
     }
     if (json.usage) {
       yield {
@@ -291,7 +323,7 @@ export async function* streamGateway(
         },
       }
     }
-    yield { type: 'finish', reason: { kind: 'stop' } }
+    yield { type: 'finish', reason: mapFinishReason(choice?.finish_reason, calls.length > 0) }
     return
   }
 
@@ -299,13 +331,38 @@ export async function* streamGateway(
     throw new Error('Gateway returned empty response body')
   }
 
-  // Handle SSE text/event-stream
-  let activeBlockType: 'text' | 'reasoning' | 'tool-call' | null = null
+  // Handle SSE text/event-stream.
+  //
+  // Every content block gets its own stream index, allocated in first-seen
+  // order. OpenAI-compatible providers number tool calls with their own
+  // `tool_calls[].index` (starting at 0 inside every response), so that index
+  // must never be reused as the block index: a reasoning or text block opened
+  // earlier in the same response already owns block index 0, and folding the
+  // call into it would turn the tool call into text — the turn would then end
+  // with the model "describing" the call instead of executing it.
+  let nextBlockIndex = 0
+  let activeBlockType: 'text' | 'reasoning' | null = null
   let activeBlockIndex = 0
   let accumulatedText = ''
   let accumulatedReasoning = ''
-  let finishReason: FinishReason = { kind: 'stop' }
+  let finishRaw: string | null | undefined
   let emittedUsage: TokenUsage | undefined
+
+  /** One streamed tool call, keyed by the provider's `tool_calls[].index`. */
+  interface PendingToolCall {
+    readonly blockIndex: number
+    readonly id: ToolCallId
+    name: string
+    args: string
+  }
+  const toolCalls = new Map<number, PendingToolCall>()
+
+  const closeActive = (): StreamChunk | undefined => {
+    if (activeBlockType === null) return undefined
+    const chunk = createBlockEnd(activeBlockType, activeBlockIndex, accumulatedText, accumulatedReasoning)
+    activeBlockType = null
+    return chunk
+  }
 
   for await (const rawLine of readLines(res.body)) {
     const line = rawLine.trim()
@@ -319,8 +376,8 @@ export async function* streamGateway(
       choices?: Array<{
         index?: number
         delta?: {
-          content?: string
-          reasoning_content?: string
+          content?: string | null
+          reasoning_content?: string | null
           tool_calls?: Array<{
             index?: number
             id?: string
@@ -349,13 +406,12 @@ export async function* streamGateway(
       const delta = choice.delta
 
       // Reasoning delta (DeepSeek R1 / thinking models)
-      if (delta.reasoning_content) {
+      if (typeof delta.reasoning_content === 'string' && delta.reasoning_content !== '') {
         if (activeBlockType !== 'reasoning') {
-          if (activeBlockType !== null) {
-            yield createBlockEnd(activeBlockType, activeBlockIndex, accumulatedText, accumulatedReasoning)
-            activeBlockIndex++
-          }
+          const closed = closeActive()
+          if (closed !== undefined) yield closed
           activeBlockType = 'reasoning'
+          activeBlockIndex = nextBlockIndex++
           accumulatedReasoning = ''
           yield { type: 'block-start', index: activeBlockIndex, blockType: 'reasoning' }
         }
@@ -364,13 +420,12 @@ export async function* streamGateway(
       }
 
       // Text delta
-      if (delta.content) {
+      if (typeof delta.content === 'string' && delta.content !== '') {
         if (activeBlockType !== 'text') {
-          if (activeBlockType !== null) {
-            yield createBlockEnd(activeBlockType, activeBlockIndex, accumulatedText, accumulatedReasoning)
-            activeBlockIndex++
-          }
+          const closed = closeActive()
+          if (closed !== undefined) yield closed
           activeBlockType = 'text'
+          activeBlockIndex = nextBlockIndex++
           accumulatedText = ''
           yield { type: 'block-start', index: activeBlockIndex, blockType: 'text' }
         }
@@ -378,32 +433,43 @@ export async function* streamGateway(
         yield { type: 'text-delta', index: activeBlockIndex, text: delta.content }
       }
 
-      // Tool calls
-      if (delta.tool_calls && Array.isArray(delta.tool_calls)) {
+      // Tool calls: one block per provider call index, opened once, with the
+      // provider id kept stable across every argument fragment.
+      if (Array.isArray(delta.tool_calls)) {
         for (const tc of delta.tool_calls) {
-          const tcIndex = activeBlockIndex + (tc.index ?? 0)
-          yield { type: 'block-start', index: tcIndex, blockType: 'tool-call' }
+          const key = typeof tc.index === 'number' ? tc.index : toolCalls.size
+          let call = toolCalls.get(key)
+          if (call === undefined) {
+            const closed = closeActive()
+            if (closed !== undefined) yield closed
+            const blockIndex = nextBlockIndex++
+            call = {
+              blockIndex,
+              id: ToolCallId(typeof tc.id === 'string' && tc.id !== '' ? tc.id : `call_${blockIndex}`),
+              name: '',
+              args: '',
+            }
+            toolCalls.set(key, call)
+            yield { type: 'block-start', index: blockIndex, blockType: 'tool-call' }
+          }
+          const name = tc.function?.name
+          const freshName = typeof name === 'string' && name !== '' && call.name === '' ? name : undefined
+          if (freshName !== undefined) call.name = freshName
+          const argumentsDelta = tc.function?.arguments ?? ''
+          call.args += argumentsDelta
+          if (freshName === undefined && argumentsDelta === '') continue
           yield {
             type: 'tool-call-delta',
-            index: tcIndex,
-            id: ToolCallId(tc.id ?? `call-${tcIndex}`),
-            ...(tc.function?.name === undefined ? {} : { name: tc.function.name }),
-            argumentsDelta: tc.function?.arguments ?? '',
+            index: call.blockIndex,
+            id: call.id,
+            ...(freshName === undefined ? {} : { name: freshName }),
+            argumentsDelta,
           }
         }
       }
-
-      // Finish reason mapping
-      if (choice.finish_reason) {
-        if (choice.finish_reason === 'tool_calls') {
-          finishReason = { kind: 'tool-calls' }
-        } else if (choice.finish_reason === 'length') {
-          finishReason = { kind: 'max-tokens' }
-        } else {
-          finishReason = { kind: 'stop' }
-        }
-      }
     }
+
+    if (choice?.finish_reason) finishRaw = choice.finish_reason
 
     if (chunkPayload.usage) {
       emittedUsage = {
@@ -416,9 +482,17 @@ export async function* streamGateway(
     }
   }
 
-  // Close trailing active block if any
-  if (activeBlockType !== null) {
-    yield createBlockEnd(activeBlockType, activeBlockIndex, accumulatedText, accumulatedReasoning)
+  // Close trailing text/reasoning block, then every tool call in stream order.
+  const closed = closeActive()
+  if (closed !== undefined) yield closed
+  let executableCalls = 0
+  for (const call of toolCalls.values()) {
+    if (call.name !== '') executableCalls += 1
+    yield {
+      type: 'block-end',
+      index: call.blockIndex,
+      block: { type: 'tool-call', id: call.id, name: call.name, arguments: call.args },
+    }
   }
 
   // Emit usage if recorded
@@ -427,11 +501,24 @@ export async function* streamGateway(
   }
 
   // Emit finish
-  yield { type: 'finish', reason: finishReason }
+  yield { type: 'finish', reason: mapFinishReason(finishRaw, executableCalls > 0) }
+}
+
+/**
+ * Map an OpenAI-compatible finish reason to the harness vocabulary.
+ *
+ * Some providers close a tool-calling response with `stop` instead of
+ * `tool_calls`; a response that carries a tool call always reports
+ * `tool-calls` so the agent loop executes it.
+ */
+function mapFinishReason(raw: string | null | undefined, hasToolCalls: boolean): FinishReason {
+  if (raw === 'length') return { kind: 'max-tokens' }
+  if (raw === 'tool_calls' || raw === 'function_call' || hasToolCalls) return { kind: 'tool-calls' }
+  return { kind: 'stop' }
 }
 
 function createBlockEnd(
-  type: 'text' | 'reasoning' | 'tool-call',
+  type: 'text' | 'reasoning',
   index: number,
   text: string,
   reasoning: string,

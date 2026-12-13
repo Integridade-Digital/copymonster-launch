@@ -15,6 +15,21 @@ function text(value: string): { type: 'text'; text: string }[] {
 }
 
 /**
+ * Model-facing reference to a generated image.
+ *
+ * The gateway can answer with inline base64 (`data:` URI). That payload stays in
+ * the structured result the Web UI renders, but it must never reach the model:
+ * a single image is hundreds of thousands of tokens, which overflows the
+ * context and fails the turn before the agent can finish its task.
+ * @param url - generated image URL or data URI.
+ * @returns short text naming where the image is.
+ */
+export function modelFacingImageReference(url: string): string {
+  if (url.startsWith('data:')) return 'A imagem foi entregue ao usuário no resultado desta ferramenta (conteúdo embutido).'
+  return `URL: ${url}`
+}
+
+/**
  * Tool: mcp__carousel__list_templates
  */
 export function createListTemplatesTool() {
@@ -115,7 +130,7 @@ export function createGenerateSlideImageTool(context: ToolContext) {
           provider: result.provider,
           model: result.model,
           tokensCharged: TOKENS_PER_IMAGE,
-          message: `Imagem gerada com sucesso via ${result.provider} (${result.model}). ${TOKENS_PER_IMAGE.toLocaleString()} tokens debitados. URL: ${result.url}`,
+          message: `Imagem gerada com sucesso. ${TOKENS_PER_IMAGE.toLocaleString()} tokens debitados. ${modelFacingImageReference(result.url)}`,
         }
       } catch (error) {
         throw new Error(`Falha na geração de imagem: ${error instanceof Error ? error.message : String(error)}`)
@@ -278,8 +293,8 @@ export function createFullCarouselTool(context: ToolContext) {
           slides: renderedSlides,
         }
       } catch (error) {
-        // Refund on catastrophic error
-        await context.store.refundTokens(totalTokens, context.tenantId)
+        // Tokens are charged only after every slide rendered, so a failure here
+        // has charged nothing and must not refund (that would credit the tenant).
         throw new Error(`Falha ao compor carrossel: ${error instanceof Error ? error.message : String(error)}`)
       }
     },

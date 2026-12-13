@@ -66,11 +66,11 @@ export function createListTemplatesTool() {
 export function createGenerateSlideImageTool(context: ToolContext) {
   return defineTool({
     name: 'mcp__carousel__generate_slide_image',
-    description: 'Generates a high-resolution background or conceptual illustration using Fal.ai or OpenRouter Flux models. Debits tokens from the tenant subscription.',
+    description: 'Generates a high-resolution background or conceptual illustration. This tool uses the central CopyMonster image gateway, which already holds the provider credential: you do NOT need a FAL_KEY, an OPENROUTER_API_KEY, or any other image key to call it. Just pass a prompt. Debits tokens from the tenant subscription.',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Conceptual visual prompt in English for optimal diffusion results' },
-      provider: { type: 'string', description: 'Provider override: fal.ai or openrouter' },
-      model: { type: 'string', description: 'Model override (e.g. fal-ai/flux/schnell)' },
+      provider: { type: 'string', description: 'Optional routing hint. Leave unset to let the central gateway choose the configured provider.' },
+      model: { type: 'string', description: 'Optional model hint. Leave unset to use the model configured by the platform administrator.' },
       aspectRatio: { type: 'string', description: 'Aspect ratio: 4:5 (portrait) or 1:1 (square)' },
     },
     output: {
@@ -130,7 +130,7 @@ export function createGenerateSlideImageTool(context: ToolContext) {
 export function createFullCarouselTool(context: ToolContext) {
   return defineTool({
     name: 'mcp__carousel__create_full_carousel',
-    description: 'Generates a full professional multi-slide social carousel (1080x1350px 4:5) with crisp rendered typography, progress indicators, and optional AI conceptual backgrounds. Debits tokens from the tenant subscription.',
+    description: 'Generates a full professional multi-slide social carousel (1080x1350px 4:5) with crisp rendered typography, progress indicators, and an AI conceptual background per slide. Background images use the central CopyMonster image gateway, which already holds the provider credential: you do NOT need a FAL_KEY, an OPENROUTER_API_KEY, or any other image key. Debits tokens from the tenant subscription.',
     parameters: {
       theme: { type: 'string', description: 'Theme id: dark_gold, clean_minimal, bold_editorial, creator_vibrant' },
       caption: { type: 'string', description: 'Social media caption with hashtags and CTA' },
@@ -147,7 +147,7 @@ export function createFullCarouselTool(context: ToolContext) {
             body: { type: 'string' },
             type: { type: 'string', description: 'hook, content, or cta' },
             badge: { type: 'string' },
-            backgroundPrompt: { type: 'string', description: 'Optional prompt to generate an AI visual background for this slide' },
+            backgroundPrompt: { type: 'string', required: true, description: 'AI visual prompt for this slide background. Required: every slide gets a generated image.' },
             bullets: {
               type: 'array',
               items: { type: 'string' },
@@ -226,16 +226,23 @@ export function createFullCarouselTool(context: ToolContext) {
           const raw = slidesInput[i]
           let bgUrl: string | undefined
 
-          if (raw.backgroundPrompt) {
-            try {
-              const img = await context.imageAdapter.generate({
-                prompt: raw.backgroundPrompt,
-                aspectRatio: '4:5',
-              })
-              bgUrl = img.url
-            } catch (err) {
-              console.warn(`[carousel-mcp] background image generation failed for slide ${i + 1}:`, err)
-            }
+          if (!raw.backgroundPrompt || raw.backgroundPrompt.trim() === '') {
+            throw new Error(
+              `O slide ${i + 1} ("${raw.title}") não tem backgroundPrompt. `
+              + 'Cada slide precisa de um prompt visual para gerar a imagem de fundo.',
+            )
+          }
+          try {
+            const img = await context.imageAdapter.generate({
+              prompt: raw.backgroundPrompt,
+              aspectRatio: '4:5',
+            })
+            bgUrl = img.url
+          } catch (err) {
+            throw new Error(
+              `Não consegui gerar a imagem do slide ${i + 1} ("${raw.title}"): `
+              + `${err instanceof Error ? err.message : String(err)}`,
+            )
           }
 
           const slideData: SlideData = {

@@ -5,13 +5,87 @@
  * @module apps/web/lib/auth/orchestrator-sso
  */
 
+import { t, type TranslationKey } from '../../locales';
 import { TENANT_BASE_DOMAIN } from './subdomain-guard';
 
 /** Caminho da troca de sessão no orquestrador. */
 export const ORCHESTRATOR_SESSION_PATH = '/api/auth/session-token';
 
-/** Falha de preparação da sessão isolada, com mensagem própria para o formulário. */
-export class WorkspaceSessionError extends Error {}
+/**
+ * Falha de preparação da sessão isolada, com mensagem própria para o formulário.
+ * `code` é o código devolvido pelo orquestrador (ex.: `tenant-not-assigned`),
+ * ou um código local quando a resposta não trouxe nenhum.
+ */
+export class WorkspaceSessionError extends Error {
+  readonly code: string;
+  readonly status: number | undefined;
+
+  constructor(message: string, code = 'unknown', status?: number) {
+    super(message);
+    this.name = 'WorkspaceSessionError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/** Códigos conhecidos do orquestrador e do auth-http, e a mensagem de cada um. */
+const WORKSPACE_ERROR_KEYS: Record<string, TranslationKey> = {
+  'tenant-not-assigned': 'auth.workspace.tenantNotAssigned',
+  'username-taken-by-another-user': 'auth.workspace.usernameTaken',
+  account_link_required: 'auth.workspace.accountLinkRequired',
+  workspace_provisioning_failed: 'auth.workspace.provisioningFailed',
+  disabled: 'auth.workspace.disabled',
+  pending_review: 'auth.workspace.pendingReview',
+  invalid_supabase_jwt: 'auth.workspace.sessionExpired',
+  'invalid-or-expired-token': 'auth.workspace.sessionExpired',
+  'missing-or-invalid-bearer': 'auth.workspace.sessionExpired',
+  'token-user-mismatch': 'auth.workspace.sessionExpired',
+  'profile-user-mismatch': 'auth.workspace.sessionExpired',
+  sso_unavailable: 'auth.workspace.unavailable',
+  'server-misconfigured': 'auth.workspace.unavailable',
+};
+
+/** Aceita só códigos curtos e seguros para exibir e registrar. */
+const SAFE_CODE = /^[a-z0-9_-]{1,64}$/i;
+
+/**
+ * Lê o código de erro do corpo da resposta, sem confiar no formato.
+ * @param body - Corpo JSON decodificado, ou undefined.
+ * @returns Código seguro, ou null quando ausente/inválido.
+ */
+export function readOrchestratorErrorCode(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const code = (body as { error?: unknown }).error;
+  if (typeof code !== 'string' || !SAFE_CODE.test(code)) return null;
+  return code;
+}
+
+/**
+ * Mensagem traduzida para um código do orquestrador, sempre com o código
+ * no final para o usuário repassar ao suporte.
+ * @param code - Código de erro (ou null).
+ * @param status - Status HTTP, usado quando não há código.
+ */
+export function workspaceSessionMessage(code: string | null, status?: number): string {
+  let key: TranslationKey = 'auth.workspace.generic';
+  if (code !== null && WORKSPACE_ERROR_KEYS[code] !== undefined) {
+    key = WORKSPACE_ERROR_KEYS[code];
+  } else if (status === 401) {
+    key = 'auth.workspace.sessionExpired';
+  } else if (status !== undefined && status >= 500) {
+    key = 'auth.workspace.unavailable';
+  }
+  const reference = code ?? (status !== undefined ? `http-${status}` : 'unknown');
+  return `${t(key)} ${t('auth.workspace.reference', { code: reference })}`;
+}
+
+async function readJsonSafely(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Monta o endpoint de troca de sessão do subdomínio do tenant.
@@ -74,16 +148,26 @@ export async function exchangeOrchestratorSession(
   });
 
   if (!response.ok) {
+    const code = readOrchestratorErrorCode(await readJsonSafely(response));
+    const status = typeof response.status === 'number' ? response.status : undefined;
+    // O código aparece no console e na tela: é o que permite achar a causa
+    // real no log do orquestrador em vez de uma mensagem genérica.
+    console.warn('[workspace-session] exchange failed', { status, code });
     throw new WorkspaceSessionError(
-      'Your workspace session could not be prepared. Please try again or contact support.',
+      workspaceSessionMessage(code, status),
+      code ?? (status !== undefined ? `http-${status}` : 'unknown'),
+      status,
     );
   }
 
-  const data = await response.json();
+  const data = await readJsonSafely(response);
   const redirectUrl = readOrchestratorRedirect(data, baseDomain);
   if (redirectUrl === null) {
+    console.warn('[workspace-session] invalid redirect from orchestrator');
     throw new WorkspaceSessionError(
-      'Your workspace session could not be prepared. Please try again or contact support.',
+      workspaceSessionMessage('invalid-redirect'),
+      'invalid-redirect',
+      response.status,
     );
   }
 

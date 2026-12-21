@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth, formatAuthError, supabaseClient } from '../lib/auth'
+import { useAuth, formatAuthError, isSignupDatabaseError, supabaseClient } from '../lib/auth'
+import { t } from '../locales'
 
 /**
  * New user registration.
@@ -121,7 +122,24 @@ export function RegisterPage() {
 
       setAwaitingEmail(formData.email)
     } catch (err: unknown) {
-      setError(formatAuthError(err, 'Error creating account. Please try again.'))
+      // O gatilho de cadastro aborta com uma mensagem genérica do Supabase.
+      // A causa mais comum é outro cadastro ter tomado o username entre a
+      // checagem e o envio: confirma de novo para mostrar a mensagem certa.
+      if (isSignupDatabaseError(err)) {
+        let taken = false
+        try {
+          const { data } = await supabaseClient.rpc('is_tenant_slug_available', { p_slug: formData.username })
+          taken = data === false
+        } catch {}
+        if (taken) {
+          setSlugAvailability('taken')
+          setError(t('auth.error.usernameTaken'))
+        } else {
+          setError(t('auth.error.signupDatabase'))
+        }
+      } else {
+        setError(formatAuthError(err, 'Error creating account. Please try again.'))
+      }
     } finally {
       setIsLoading(false)
     }

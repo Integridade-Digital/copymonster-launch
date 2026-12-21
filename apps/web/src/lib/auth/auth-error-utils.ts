@@ -56,6 +56,11 @@ export function formatAuthError(error: unknown, fallbackMessage?: string): strin
     return t('auth.error.providerDisabled');
   }
 
+  // Falha do gatilho handle_new_user: o Supabase Auth esconde o motivo real.
+  if (isSignupDatabaseError(rawMessage)) {
+    return t('auth.error.signupDatabase');
+  }
+
   // Rate-limiting / excesso de tentativas (429)
   if (lower.includes('too many requests') || lower.includes('rate limit')) {
     return t('auth.error.tooManyRequests');
@@ -85,6 +90,19 @@ export function formatAuthError(error: unknown, fallbackMessage?: string): strin
 
   // Fallback seguro: não exibir mensagem crua não mapeada
   return fallbackMessage || t('auth.error.generic');
+}
+
+/**
+ * Indica a falha genérica do Supabase Auth quando o gatilho de cadastro
+ * (handle_new_user) aborta: slug duplicado, slug inválido ou plano ausente.
+ */
+export function isSignupDatabaseError(error: unknown): boolean {
+  const raw = error instanceof Error
+    ? error.message
+    : typeof error === 'object' && error !== null && 'message' in error
+      ? String((error as { message: unknown }).message)
+      : String(error ?? '');
+  return raw.toLowerCase().includes('database error saving new user');
 }
 
 export const getFriendlyAuthErrorMessage = formatAuthError;

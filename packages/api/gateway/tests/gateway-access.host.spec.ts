@@ -65,7 +65,8 @@ const frame = (id: string) => ({ kind: 'test-frame', id }) as const
 const FIXTURE_ACTIONS: readonly RemoteAccessAction[] = [
   'accessFixture/open', 'accessFixture/read', 'accessFixture/byAgent', 'accessFixture/byLookup',
   'accessFixture/byLookupAndOption', 'accessFixture/byList', 'accessFixture/scoped', 'accessFixture/scopedOnDesk',
-  'accessFixture/scopedByReader', 'accessFixture/annotate', 'accessFixture/bySession', 'absentAccess/read', 'event:fixture/notice', 'event:fixture/shelf',
+  'accessFixture/scopedByReader', 'accessFixture/annotate', 'accessFixture/bySession', 'absentAccess/read',
+  'event:fixture/ask', 'event:fixture/notice', 'event:fixture/shelf',
 ]
 
 function role<K extends RemoteAccessResourceKind>(resource: K): RemoteAccessRole<K> {
@@ -714,7 +715,7 @@ describe('Gateway forwarded events for non-owner Peers', () => {
     expect(ctx.typertGateway.hasLiveClient()).toBe(false)
   })
 
-  it('delivers only allowed broadcasts and no answerable waterfall to a non-owner, and refuses its results', async () => {
+  it('delivers allowed broadcasts and answerable waterfalls to a non-owner Peer, and accepts its result', async () => {
     const { ctx, hold } = await setup({ connection: true })
     hold(shelf('s1'))
     const decide = vi.spyOn(RemoteAccessService.prototype, 'decide')
@@ -723,57 +724,186 @@ describe('Gateway forwarded events for non-owner Peers', () => {
     const abort = new AbortController()
     const guestEvents = (await ctx.typertGateway.wireStream.open('$events', { args: {} }, (async function* () {})(), guest, abort.signal))[Symbol.asyncIterator]()
     const guestReady = await guestEvents.next()
-    // A non-owner stream receives the same Host facts but cannot answer, so it does not count as a live Client.
+    // A non-owner stream receives the same Host facts and counts as a live Client.
     expect(guestReady.value).toMatchObject({ type: 'ready', host: { home: '/fixture' } })
-    expect(ctx.typertGateway.hasLiveClient()).toBe(false)
+    expect(ctx.typertGateway.hasLiveClient()).toBe(true)
     const ownerEvents = (await ctx.typertGateway.wireStream.open('$events', { args: {} }, (async function* () {})(), ctx.connection.browserPeer, abort.signal))[Symbol.asyncIterator]()
     await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'ready', host: { home: '/fixture' } } })
     expect(ctx.typertGateway.hasLiveClient()).toBe(true)
 
     const agentCtx = ctx.extend({})
     const subject = {}
-    const settled = vi.fn()
+    const resolve = vi.fn()
+    const reject = vi.fn()
+    const request = { question: 'q', shelfId: 's1', agent: subject }
+    const askResources = vi.fn((value: { shelfId?: unknown }) => value.shelfId)
     push({
       event: 'fixture/ask',
-      request: { question: 'q', agent: subject },
+      request,
+      resources: { 'test-shelf': askResources },
       context: { value: agentCtx, subject, agentId: 'agent-1' },
-      resolve: settled,
-      reject: settled,
+      resolve,
+      reject,
     })
     const resources = { 'test-shelf': (shelfId: unknown) => shelfId }
     push({ event: 'fixture/notice', args: ['hello'] })
     push({ event: 'fixture/shelf', args: ['s2'], resources })
     push({ event: 'fixture/shelf', args: ['s1'], resources })
     await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'waterfall', event: 'fixture/ask' } })
+    const guestWaterfall = await guestEvents.next()
+    expect(guestWaterfall).toMatchObject({ value: { type: 'waterfall', event: 'fixture/ask', request: { question: 'q', shelfId: 's1' } } })
+    expect(askResources).toHaveBeenCalledExactlyOnceWith(request)
     await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'emit', event: 'fixture/notice' } })
     await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'emit', event: 'fixture/shelf', args: ['s2'] } })
     await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'emit', event: 'fixture/shelf', args: ['s1'] } })
     // The global notice and the denied shelf never reach the non-owner; the allowed one arrives whole.
     await expect(guestEvents.next()).resolves.toEqual({ done: false, value: { type: 'emit', event: 'fixture/shelf', args: ['s1'] } })
     expect(decide.mock.calls.map(([request]) => request)).toEqual([
+      { principal: GUEST, action: 'event:fixture/ask', resources: [shelf('s1')] },
       { principal: GUEST, action: 'event:fixture/notice', resources: [GLOBAL] },
       { principal: GUEST, action: 'event:fixture/shelf', resources: [shelf('s2')] },
       { principal: GUEST, action: 'event:fixture/shelf', resources: [shelf('s1')] },
     ])
 
     const clientId: unknown = Reflect.get(guestReady.value as object, 'clientId')
+    const eventId: unknown = Reflect.get(guestWaterfall.value as object, 'eventId')
     const shared = ctx.connection.createSharedFetchHandler('/api')
-    const refused = await shared.fetch(new Request('http://host/api/$events/result', {
+    const accepted = await shared.fetch(new Request('http://host/api/$events/result', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         type: 'client-request',
         rpcId: 'rpc-result',
         method: '$events/result',
-        payload: { args: { clientId, eventId: 'any', outcome: { kind: 'next' } } },
+        payload: { args: { clientId, eventId, outcome: { kind: 'result', value: 'answered' } } },
       }),
     }), guest)
-    expect(await refused.json()).toMatchObject({
-      result: { ok: false, error: { code: 'gateway/invocation-unavailable', details: { endpoint: '$events/result' } } },
-    })
+    expect(await accepted.json()).toMatchObject({ result: { ok: true } })
+    await vi.waitFor(() => { expect(resolve).toHaveBeenCalledWith({ kind: 'result', value: 'answered' }) })
+    expect(reject).not.toHaveBeenCalled()
     abort.abort()
     await guestEvents.return?.()
     await ownerEvents.return?.()
+  })
+
+  it('skips unauthorized and invalid-resource waterfalls for a non-owner while delivering them to the owner', async () => {
+    const { ctx, hold } = await setup({ connection: true })
+    hold(shelf('s1'))
+    const decisions = recordDecisions()
+    const push = eventSource(ctx)
+    const abort = new AbortController()
+    const open = async (peer: PeerScope): Promise<AsyncIterator<unknown>> =>
+      (await ctx.typertGateway.wireStream.open('$events', { args: {} }, (async function* () {})(), peer, abort.signal))[Symbol.asyncIterator]()
+    const guestEvents = await open(ctx.connection.createPeer({ principal: GUEST }))
+    const ownerEvents = await open(ctx.connection.browserPeer)
+    await guestEvents.next()
+    await ownerEvents.next()
+    const agentCtx = ctx.extend({})
+    const subject = {}
+    const settled = vi.fn()
+    const missing = vi.fn(() => undefined)
+    push({
+      event: 'fixture/ask',
+      request: { question: 'denied', agent: subject },
+      resources: { 'test-shelf': () => 's2' },
+      context: { value: agentCtx, subject, agentId: 'agent-1' },
+      resolve: settled,
+      reject: settled,
+    })
+    push({
+      event: 'fixture/ask',
+      request: { question: 'invalid', agent: subject },
+      resources: { 'test-shelf': missing },
+      context: { value: agentCtx, subject, agentId: 'agent-1' },
+      resolve: settled,
+      reject: settled,
+    })
+    push({ event: 'fixture/shelf', args: ['s1'], resources: { 'test-shelf': (shelfId: unknown) => shelfId } })
+    await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'waterfall', event: 'fixture/ask', request: { question: 'denied' } } })
+    await expect(ownerEvents.next()).resolves.toMatchObject({ value: { type: 'waterfall', event: 'fixture/ask', request: { question: 'invalid' } } })
+    await expect(ownerEvents.next()).resolves.toEqual({
+      done: false, value: { type: 'emit', event: 'fixture/shelf', args: ['s1'] },
+    })
+    await expect(guestEvents.next()).resolves.toEqual({
+      done: false, value: { type: 'emit', event: 'fixture/shelf', args: ['s1'] },
+    })
+    expect(missing).toHaveBeenCalledOnce()
+    expect(decisions()).toEqual([
+      { action: 'event:fixture/ask', resources: [shelf('s2')] },
+      { action: 'event:fixture/shelf', resources: [shelf('s1')] },
+    ])
+    abort.abort()
+    await guestEvents.return?.()
+    await ownerEvents.return?.()
+  })
+
+  it('replays pending waterfalls to a non-owner Peer only when access allows their resources', async () => {
+    const { ctx, hold } = await setup({ connection: true })
+    hold(shelf('s1'))
+    const decisions = recordDecisions()
+    const push = eventSource(ctx)
+    const agentCtx = ctx.extend({})
+    const subject = {}
+    const resolve = vi.fn()
+    const reject = vi.fn()
+    const firstResources = vi.fn((value: { shelfId?: unknown }) => value.shelfId)
+    const secondResources = vi.fn((value: { shelfId?: unknown }) => value.shelfId)
+    push({
+      event: 'fixture/ask',
+      request: { question: 'allowed', shelfId: 's1', agent: subject },
+      resources: { 'test-shelf': firstResources },
+      context: { value: agentCtx, subject, agentId: 'agent-1' },
+      resolve,
+      reject,
+    })
+    push({
+      event: 'fixture/ask',
+      request: { question: 'denied', shelfId: 's2', agent: subject },
+      resources: { 'test-shelf': secondResources },
+      context: { value: agentCtx, subject, agentId: 'agent-1' },
+      resolve,
+      reject,
+    })
+    await vi.waitFor(() => {
+      expect(firstResources).toHaveBeenCalledOnce()
+      expect(secondResources).toHaveBeenCalledOnce()
+    })
+    const guest = ctx.connection.createPeer({ principal: GUEST })
+    const abort = new AbortController()
+    const guestEvents = (await ctx.typertGateway.wireStream.open('$events', { args: {} }, (async function* () {})(), guest, abort.signal))[Symbol.asyncIterator]()
+    const ready = await guestEvents.next()
+    const waterfall = await guestEvents.next()
+    expect(waterfall).toMatchObject({
+      value: { type: 'waterfall', event: 'fixture/ask', request: { question: 'allowed', shelfId: 's1' } },
+    })
+    expect(firstResources).toHaveBeenCalledOnce()
+    expect(secondResources).toHaveBeenCalledOnce()
+    push({ event: 'fixture/shelf', args: ['s1'], resources: { 'test-shelf': (shelfId: unknown) => shelfId } })
+    await expect(guestEvents.next()).resolves.toEqual({
+      done: false, value: { type: 'emit', event: 'fixture/shelf', args: ['s1'] },
+    })
+    const clientId: unknown = Reflect.get(ready.value as object, 'clientId')
+    const eventId: unknown = Reflect.get(waterfall.value as object, 'eventId')
+    const result = await ctx.connection.createSharedFetchHandler('/api').fetch(new Request('http://host/api/$events/result', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'client-request',
+        rpcId: 'rpc-replay-result',
+        method: '$events/result',
+        payload: { args: { clientId, eventId, outcome: { kind: 'result', value: 'answered' } } },
+      }),
+    }), guest)
+    expect(await result.json()).toMatchObject({ result: { ok: true } })
+    await vi.waitFor(() => { expect(resolve).toHaveBeenCalledWith({ kind: 'result', value: 'answered' }) })
+    expect(reject).not.toHaveBeenCalled()
+    expect(decisions()).toEqual([
+      { action: 'event:fixture/ask', resources: [shelf('s1')] },
+      { action: 'event:fixture/ask', resources: [shelf('s2')] },
+      { action: 'event:fixture/shelf', resources: [shelf('s1')] },
+    ])
+    abort.abort()
+    await guestEvents.return?.()
   })
 
   it('delivers a global event that a global role lists, and drops one whose resource is missing without asking remoteAccess', async () => {

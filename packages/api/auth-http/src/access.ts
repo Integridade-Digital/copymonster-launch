@@ -55,6 +55,16 @@ const MEMBER_DENIED: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * Forwarded scoped interaction waterfalls a Peer answers only for a Session
+ * it owns. They are granted on owned Session bindings, never on the global or
+ * Workspace bindings.
+ */
+const SESSION_INTERACTION_ACTIONS: readonly RemoteAccessAction[] = [
+  'event:approval/request',
+  'event:user-questions/request',
+]
+
+/**
  * Whether `path` lies inside the caller's own sandbox.
  * @param path - absolute directory a Workspace or Session reports.
  * @param sandboxRoot - the caller's confined Workspace root.
@@ -188,7 +198,7 @@ export function createTenantPolicy(ctx: Context): RemoteAccessPolicy<PrincipalMa
 
       for (const sessionId of grantedSessionIds) {
         bindings.push({
-          role: { name: roleName, resource: 'session', actions },
+          role: { name: roleName, resource: 'session', actions: [...actions, ...SESSION_INTERACTION_ACTIONS] },
           resource: { kind: 'session', id: sessionId },
         })
       }

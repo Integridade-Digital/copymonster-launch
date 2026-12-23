@@ -126,16 +126,18 @@ interface RemoteEventClient {
   readonly queue: RemoteEventQueue
   readonly signal: AbortSignal
   readonly deliveries: Map<RemoteEventId, PendingRemoteEvent>
-  /** The stream's Peer principal: only the owner answers scoped waterfalls and receives every broadcast. */
+  /** The stream's Peer principal: the owner receives every broadcast and waterfall, other Peers need access decisions. */
   readonly principal: Principal
-  /** Only owner streams receive scoped waterfalls they could answer; other Peers receive admitted broadcasts only. */
-  readonly answers: boolean
+  /** Whether the stream's Peer is the local owner, which bypasses access decisions. */
+  readonly owner: boolean
 }
 
 interface PendingRemoteEvent {
   readonly id: RemoteEventId
   readonly source: TypertRemoteEventInvocation
   readonly frame: RemoteEventInvocationFrame
+  /** Resources resolved once from the source readers and the request. */
+  readonly resources: readonly RemoteAccessResource[] | undefined
   readonly deliveries: Set<RemoteEventClient>
   releaseContext: () => void
   releaseSignal: () => void
@@ -323,12 +325,12 @@ export class TypertGatewayService extends Service implements TypertGateway {
   }
 
   /**
-   * Check for an active owner Client event stream, the only kind that can answer forwarded waterfalls.
-   * @returns whether an owner stream is open and has not been cancelled.
+   * Check for an active Client event stream whose Peer can receive forwarded events.
+   * @returns whether any event stream is open and has not been cancelled.
    */
   hasLiveClient(): boolean {
     for (const client of this.remoteEventClients.values()) {
-      if (client.answers && !client.signal.aborted) return true
+      if (!client.signal.aborted) return true
     }
     return false
   }
@@ -488,10 +490,6 @@ export class TypertGatewayService extends Service implements TypertGateway {
       try {
         assertPeerLive(peer, endpoint)
         requireInteractions(peer, endpoint)
-        // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
-        if (peer.principal.kind !== 'owner') {
-          throw new TypertGatewayError('gateway/invocation-unavailable', endpoint, 'only owner Peers answer forwarded Remote events')
-        }
         const result = parseRemoteEventResultPayload(payload)
         const client = this.remoteEventClients.get(result.clientId)
         if (client === undefined) {
@@ -571,11 +569,11 @@ export class TypertGatewayService extends Service implements TypertGateway {
       deliveries: new Map(),
       principal: peer.principal,
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
-      answers: peer.principal.kind === 'owner',
+      owner: peer.principal.kind === 'owner',
     }
     this.remoteEventClients.set(clientId, client)
-    if (client.answers) {
-      for (const pending of this.pendingRemoteEvents.values()) this.deliverRemoteEvent(pending, client)
+    for (const pending of this.pendingRemoteEvents.values()) {
+      if (this.mayDeliverRemoteEvent(pending, client)) this.deliverRemoteEvent(pending, client)
     }
     try {
       yield { ...REMOTE_EVENT_STREAM_READY, clientId, host: registration.host }
@@ -612,18 +610,34 @@ export class TypertGatewayService extends Service implements TypertGateway {
     let resolved = false
     let resources: readonly RemoteAccessResource[] | undefined
     for (const client of this.remoteEventClients.values()) {
-      if (!client.answers) {
+      if (!client.owner) {
         // A non-owner receives the whole notification or nothing: its resources decide, payloads are never trimmed,
         // and a notification with invalid resources reaches no non-owner.
         if (!resolved) {
           resources = eventResources(frame.resources, frame.args)
           resolved = true
         }
-        if (resources === undefined) continue
-        if (this.ctx.remoteAccess.decide({ principal: client.principal, action: `event:${frame.event}`, resources }).kind === 'deny') continue
+        if (!this.mayReceiveRemoteEvent(client.principal, frame.event, resources)) continue
       }
       client.queue.push(wire)
     }
+  }
+
+  private mayDeliverRemoteEvent(pending: PendingRemoteEvent, client: RemoteEventClient): boolean {
+    return client.owner || this.mayReceiveRemoteEvent(client.principal, pending.frame.event, pending.resources)
+  }
+
+  private mayReceiveRemoteEvent(
+    principal: Principal,
+    event: string,
+    resources: readonly RemoteAccessResource[] | undefined,
+  ): boolean {
+    if (resources === undefined) return false
+    return this.ctx.remoteAccess.decide({
+      principal,
+      action: `event:${event}`,
+      resources,
+    }).kind === 'allow'
   }
 
   private startRemoteEvent(source: TypertRemoteEventInvocation): void {
@@ -670,6 +684,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
           agentId: source.context.agentId,
           request: projected.request,
         },
+        resources: eventResources(source.resources, [source.request]),
         deliveries: new Set(),
         releaseContext,
         releaseSignal: () => {
@@ -681,7 +696,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
       if ([...signals].some(signal => signal.aborted)) abort()
       else {
         for (const client of this.remoteEventClients.values()) {
-          if (client.answers) this.deliverRemoteEvent(pending, client)
+          if (this.mayDeliverRemoteEvent(pending, client)) this.deliverRemoteEvent(pending, client)
         }
       }
     } catch (error) {

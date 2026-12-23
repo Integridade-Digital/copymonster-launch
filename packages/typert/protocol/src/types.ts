@@ -184,6 +184,9 @@ export interface TypertRemoteScopeMap {}
 type TypertEventParameters<Event extends keyof Events> =
   Events[Event] extends (...args: infer Args) => unknown ? Args : never
 
+type TypertEventRequest<Event extends keyof Events> =
+  TypertEventParameters<Event> extends [infer Request, ...unknown[]] ? Request : never
+
 type TypertEventResult<Event extends keyof Events> =
   Events[Event] extends (...args: never[]) => infer Result ? Result : never
 
@@ -225,11 +228,12 @@ export type TypertForwardableEvent = {
 }[keyof Events]
 
 /**
- * Event and dispatch mode accepted by the Remote Event source. An `emit` entry
- * may declare readers of the resources its payload carries; an
- * entry without `resources` touches the built-in `global` resource. A
- * non-owner Peer receives an `emit` notification only after an access
- * decision and never receives a `waterfall`.
+ * Event and dispatch mode accepted by the Remote Event source. An entry may
+ * declare readers of the resources its payload carries: an `emit` reader
+ * receives the event arguments, and a `waterfall` reader receives the request
+ * argument. An entry without `resources` touches the built-in `global`
+ * resource. A non-owner Peer receives an `emit` notification or a `waterfall`
+ * only after an access decision on the resolved resources.
  */
 export type TypertForwardableEventEntry = {
   [Event in keyof Events]: TypertForwardingMode<Event> extends infer Mode
@@ -240,7 +244,11 @@ export type TypertForwardableEventEntry = {
         readonly resources?: TypertResourceReaders<TypertEventParameters<Event>>
       }
       : Mode extends 'waterfall'
-        ? { readonly event: Event; readonly mode: Mode }
+        ? {
+          readonly event: Event
+          readonly mode: Mode
+          readonly resources?: TypertResourceReaders<[TypertEventRequest<Event>]>
+        }
         : never
     : never
 }[keyof Events]

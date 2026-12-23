@@ -50,8 +50,8 @@ function remoteEventSource(ctx: Context): TypertRemoteEventSource {
     const queue = new RemoteEventQueue()
     const disposers = API_REMOTE_FORWARDED_EVENTS.map((entry) => {
       const { event, mode } = entry
+      const resources = 'resources' in entry ? entry.resources : undefined
       if (mode === 'emit') {
-        const resources = 'resources' in entry ? entry.resources : undefined
         return ctx.on(event as never, ((...args: unknown[]) => {
           queue.push({ event, args: assertJsonArgs(event, args), ...resources === undefined ? {} : { resources } })
         }) as never)
@@ -72,6 +72,7 @@ function remoteEventSource(ctx: Context): TypertRemoteEventSource {
           event,
           request,
           { value: agent.ctx, subject: agent, agentId: agent.id },
+          resources,
           next,
         )
       }) as never)
@@ -139,6 +140,7 @@ function forwardWaterfall(
   event: string,
   request: object,
   context: TypertRemoteEventInvocation['context'],
+  resources: TypertRemoteEventInvocation['resources'],
   next: () => unknown,
 ): Promise<unknown> {
   const settled = Promise.withResolvers<unknown>()
@@ -146,6 +148,7 @@ function forwardWaterfall(
     event,
     request,
     context,
+    resources,
     resolve: (outcome: TypertRemoteEventOutcome) => {
       if (outcome.kind === 'result') {
         settled.resolve(outcome.value)

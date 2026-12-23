@@ -8,6 +8,7 @@ import type {
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { describe, expect, it } from 'vitest'
 import { apply, inject } from '../src/index.ts'
+import { API_REMOTE_FORWARDED_EVENTS } from '../src/remote-events.ts'
 
 interface GatewayProbe {
   source: TypertRemoteEventSource | undefined
@@ -235,8 +236,26 @@ describe('Remote event Host source', () => {
       request,
       context: { value: agentCtx, subject: agent, agentId: 'agent-1' },
     })
+    expect(claimedDispatch.resources?.['session']?.(claimedDispatch.request)).toBe('agent-1')
     claimedDispatch.resolve({ kind: 'result', value: 'client answer' })
     await expect(claimed).resolves.toBe('client answer')
+
+    const approval = waterfallRaw(
+      ctx,
+      target,
+      'approval/request',
+      [{ agent, toolName: 'bash' }],
+      () => Promise.resolve({ kind: 'denied' }),
+    )
+    const approvalDispatch = invocationOf((await iterator.next()).value)
+    expect(approvalDispatch).toMatchObject({
+      event: 'approval/request',
+      request: { agent, toolName: 'bash' },
+      context: { value: agentCtx, subject: agent, agentId: 'agent-1' },
+    })
+    expect(approvalDispatch.resources?.['session']?.(approvalDispatch.request)).toBe('agent-1')
+    approvalDispatch.resolve({ kind: 'next' })
+    await expect(approval).resolves.toEqual({ kind: 'denied' })
 
     const delegated = waterfallRaw(
       ctx,
@@ -268,6 +287,23 @@ describe('Remote event Host source', () => {
     abort.abort()
     await expect(done).resolves.toEqual({ done: true, value: undefined })
     await ctx.fiber.dispose()
+  })
+
+  it('declares a session reader for each scoped waterfall', () => {
+    const entries = new Map<string, (typeof API_REMOTE_FORWARDED_EVENTS)[number]>(
+      API_REMOTE_FORWARDED_EVENTS.map(entry => [entry.event, entry]),
+    )
+    const approval = entries.get('approval/request')
+    const questions = entries.get('user-questions/request')
+    if (approval?.mode !== 'waterfall' || approval.resources === undefined
+      || questions?.mode !== 'waterfall' || questions.resources === undefined) {
+      throw new Error('fixture forwarded waterfalls must declare resource readers')
+    }
+    expect(approval.resources['session']?.({ agent: { id: 'session-approval' }, toolName: 'bash' }))
+      .toBe('session-approval')
+    expect(questions.resources['session']?.({ questions: [] })).toBeUndefined()
+    expect(questions.resources['session']?.({ questions: [], agent: { id: 'session-questions' } }))
+      .toBe('session-questions')
   })
 
   it('rejects a queued scoped waterfall when its source is withdrawn', async () => {

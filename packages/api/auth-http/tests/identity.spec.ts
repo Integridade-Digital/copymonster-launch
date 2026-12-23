@@ -202,14 +202,24 @@ describe('tenant access policy: owned Workspaces and Sessions', () => {
     expect(ids).toEqual(['s-default'])
   })
 
-  it('grants the same endpoint set on an owned resource as on the global surface', () => {
-    const bindings = policy({ workspaces: [{ id: 'ws-own', path: `${ownRoot}/default` }] })
-      .bindings(principal('member'))
+  it('grants the same endpoint set on an owned Workspace, and interaction events on an owned Session', () => {
+    const bindings = policy({
+      workspaces: [{ id: 'ws-own', path: `${ownRoot}/default` }],
+      sessions: [{ id: 's-own', cwd: `${ownRoot}/default` }],
+    }).bindings(principal('member'))
     const global = bindings.find(binding => binding.resource.kind === 'global')!
     const workspace = bindings.find(binding => binding.resource.kind === 'workspace')!
+    const session = bindings.find(binding => binding.resource.kind === 'session')!
     expect(workspace.role.actions).toEqual(global.role.actions)
     expect(workspace.role.actions).toContain('workspace/delete')
     expect(workspace.role.actions).toContain('session/create')
+    expect(global.role.actions).not.toContain('event:approval/request')
+    expect(workspace.role.actions).not.toContain('event:approval/request')
+    expect(session.role.actions).toEqual([
+      ...global.role.actions,
+      'event:approval/request',
+      'event:user-questions/request',
+    ])
   })
 
   it('binds historical sessions from disk/workspace index when ctx.sessions is empty post-restart', () => {

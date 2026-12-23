@@ -68,6 +68,12 @@ export interface TypertRemoteEventInvocation {
   /** Sole request argument before the waterfall's `next()` callback. */
   readonly request: object
   readonly context: TypertRemoteEventContext
+  /**
+   * Readers of the resources the request carries, keyed by resource kind and
+   * called with the request as the sole positional argument. Absent or empty
+   * for a waterfall that touches the global resource.
+   */
+  readonly resources?: Readonly<Record<string, TypertResourceReader>> | undefined
   /** Resume the source's Cordis listener with a Client result or `next()`. */
   readonly resolve: (outcome: TypertRemoteEventOutcome) => void
   /** Reject the source's Cordis listener after cancellation, transport failure, or Client rejection. */
@@ -150,8 +156,8 @@ export interface TypertGateway {
   readonly wireStream: TypertGatewayWireStream
 
   /**
-   * Check for an active owner Client event stream, the only kind that can answer forwarded waterfalls.
-   * @returns whether an owner stream is open and has not been cancelled.
+   * Check for an active Client event stream whose Peer can receive forwarded events.
+   * @returns whether any event stream is open and has not been cancelled.
    */
   hasLiveClient(): boolean
 
